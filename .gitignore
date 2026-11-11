@@ -1,3 +1,23 @@
 .DS_Store
 app/.build/
 app/build/
+
+# base
+.env
+.env.*
+!.env.example
+.claude/settings.local.json
+*.log
+*.swp
+
+# xcode
+xcuserdata/
+*.xcuserstate
+DerivedData/
+build/
+.build/
+.swiftpm/
+Pods/
+*.ipa
+*.dSYM.zip
+*.hmap
