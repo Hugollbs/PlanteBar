@@ -16,6 +16,21 @@ struct Sante {
     var partMemoire: Double { memTotale > 0 ? 1 - memDispo / memTotale : 0 }
 }
 
+struct Reseau {
+    var interface = ""
+    var recus = 0.0         // octets depuis le démarrage de plante
+    var envoyes = 0.0
+    var debitRecu = 0.0     // octets par seconde, entre deux mesures
+    var debitEnvoye = 0.0
+}
+
+struct DepotsGit {
+    var nombre = 0
+    var taille = 0.0        // en Ko
+    var dernierDepot = ""
+    var derniereEcriture: Date?
+}
+
 @MainActor
 final class Plante: ObservableObject {
     static let services = ["ecran", "cage-tty1", "planning", "nginx", "syncthing", "tailscaled"]
@@ -33,17 +48,40 @@ final class Plante: ObservableObject {
     done
     echo "echecs=$(systemctl --failed --no-legend | wc -l)"
     for s in \(services.joined(separator: " ")); do echo "svc.$s=$(systemctl is-active $s)"; done
+    echo "git=$(ls -d $HOME/git/*.git 2>/dev/null | wc -l) $(du -sk $HOME/git | cut -f1)"
+    p=$(find $HOME/git -type f -printf '%T@ %h\\n' 2>/dev/null | sort -n | tail -1)
+    echo "gitdernier=$(echo "$p" | sed -E 's#^([0-9.]+) .*/git/([^/]+)(/.*)?$#\\1 \\2#')"
+    \(scriptReseau)
+    """
+
+    // Léger : sert aux mesures rapides quand le panneau est ouvert.
+    private static let scriptReseau = """
+    iface=$(ip route show default 2>/dev/null | awk '{print $5; exit}')
+    if [ -n "$iface" ]; then
+      echo "reseau=$iface $(cat /sys/class/net/$iface/statistics/rx_bytes) $(cat /sys/class/net/$iface/statistics/tx_bytes)"
+    fi
+    echo "horloge=$(cut -d' ' -f1 /proc/uptime)"
     """
 
     @Published var joignable: Bool?
     @Published var etat: [String: String] = [:]
     @Published var sante: Sante?
+    @Published var reseau: Reseau?
+    @Published var git: DepotsGit?
     @Published var enSauvegarde = false
     @Published var serviceEnCours: String?
     @Published var message = ""
     @Published var derniereSauvegarde: Date?
 
     private var minuteur: Timer?
+    private var minuteurRapide: Timer?
+    private var finMesuresRapides: Date?
+    private var mesureEnCours = false
+    private var precedent: (recus: Double, envoyes: Double, horloge: Double)?
+
+    /// Si le panneau ne signale pas sa fermeture, les mesures rapides s'arrêtent seules.
+    private static let dureeMaxMesuresRapides: TimeInterval = 300
+    private static let intervalleMesuresRapides: TimeInterval = 3
 
     init() {
         actualiser()
@@ -89,12 +127,34 @@ final class Plante: ObservableObject {
     private func lire(_ sortie: String) {
         var s = Sante()
         var services: [String: String] = [:]
+        var interface: String?
+        var octets: (recus: Double, envoyes: Double)?
+        var horloge: Double?
         for ligne in sortie.split(separator: "\n") {
             let morceaux = ligne.split(separator: "=", maxSplits: 1).map(String.init)
             guard morceaux.count == 2 else { continue }
             let (cle, valeur) = (morceaux[0], morceaux[1])
             let nombres = valeur.split(separator: " ").compactMap { Double($0) }
             switch cle {
+            case "reseau":
+                let mots = valeur.split(separator: " ").map(String.init)
+                if mots.count == 3, let rx = Double(mots[1]), let tx = Double(mots[2]) {
+                    interface = mots[0]
+                    octets = (rx, tx)
+                }
+            case "horloge": horloge = nombres.first
+            case "git" where nombres.count == 2:
+                var depots = git ?? DepotsGit()
+                (depots.nombre, depots.taille) = (Int(nombres[0]), nombres[1])
+                git = depots
+            case "gitdernier":
+                let mots = valeur.split(separator: " ").map(String.init)
+                if mots.count == 2, let horodatage = Double(mots[0]) {
+                    var depots = git ?? DepotsGit()
+                    depots.dernierDepot = mots[1].replacingOccurrences(of: ".git", with: "")
+                    depots.derniereEcriture = Date(timeIntervalSince1970: horodatage)
+                    git = depots
+                }
             case "load": s.charge = nombres.first ?? 0
             case "uptime": s.uptime = Int(nombres.first ?? 0)
             case "disque" where nombres.count == 2: (s.disqueUtilise, s.disqueTotal) = (nombres[0], nombres[1])
@@ -105,8 +165,51 @@ final class Plante: ObservableObject {
                 if cle.hasPrefix("svc.") { services[String(cle.dropFirst(4))] = valeur }
             }
         }
-        sante = s
-        etat = services
+        // Une lecture rapide (réseau seul) ne contient pas les services : on garde l'état précédent.
+        if !services.isEmpty {
+            sante = s
+            etat = services
+        }
+        if let interface, let octets, let horloge { appliquerReseau(interface, octets, horloge) }
+    }
+
+    private func appliquerReseau(_ interface: String, _ octets: (recus: Double, envoyes: Double), _ horloge: Double) {
+        var mesure = Reseau(interface: interface, recus: octets.recus, envoyes: octets.envoyes)
+        // Le débit vient de l'horloge de plante, pas de la nôtre : la latence SSH ne fausse pas le calcul.
+        if let p = precedent, horloge > p.horloge, octets.recus >= p.recus, octets.envoyes >= p.envoyes {
+            let duree = horloge - p.horloge
+            mesure.debitRecu = (octets.recus - p.recus) / duree
+            mesure.debitEnvoye = (octets.envoyes - p.envoyes) / duree
+        }
+        precedent = (octets.recus, octets.envoyes, horloge)
+        reseau = mesure
+    }
+
+    // MARK: - Mesures rapides (panneau ouvert)
+
+    func panneauOuvert() {
+        finMesuresRapides = Date().addingTimeInterval(Self.dureeMaxMesuresRapides)
+        guard minuteurRapide == nil else { return }
+        minuteurRapide = Timer.scheduledTimer(withTimeInterval: Self.intervalleMesuresRapides, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.mesurerReseau() }
+        }
+        mesurerReseau()
+    }
+
+    func panneauFerme() {
+        minuteurRapide?.invalidate()
+        minuteurRapide = nil
+    }
+
+    private func mesurerReseau() {
+        if let fin = finMesuresRapides, Date() > fin { panneauFerme(); return }
+        guard !mesureEnCours else { return }
+        mesureEnCours = true
+        Task {
+            let r = await SSH.lancer("bash -s", entree: Self.scriptReseau)
+            mesureEnCours = false
+            if r.code != 255 { lire(r.sortie) }
+        }
     }
 
     // MARK: - Actions

@@ -28,6 +28,7 @@ struct PanneauView: View {
             entete
             Divider()
             if let sante = plante.sante { santeView(sante) }
+            if plante.reseau != nil || plante.git != nil { transfertsView }
             servicesView
             Divider()
             raccourcisView
@@ -38,7 +39,11 @@ struct PanneauView: View {
         }
         .padding(14)
         .frame(width: 330)
-        .onAppear { plante.actualiser() }
+        .onAppear {
+            plante.actualiser()
+            plante.panneauOuvert()
+        }
+        .onDisappear { plante.panneauFerme() }
     }
 
     // MARK: - Sections
@@ -70,6 +75,30 @@ struct PanneauView: View {
                 Label(duree(s.uptime), systemImage: "clock")
             }
             .font(.caption)
+        }
+    }
+
+    private var transfertsView: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Transferts").font(.subheadline).foregroundStyle(.secondary)
+            if let r = plante.reseau {
+                HStack {
+                    Label(debit(r.debitRecu), systemImage: "arrow.down")
+                    Label(debit(r.debitEnvoye), systemImage: "arrow.up")
+                    Spacer()
+                    Text(r.interface).font(.caption).foregroundStyle(.secondary)
+                }
+                Text("Depuis le démarrage : ↓ \(taille(r.recus)) · ↑ \(taille(r.envoyes))")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            if let g = plante.git {
+                Label("\(g.nombre) dépôts git · \(taille(g.taille * 1024))", systemImage: "externaldrive")
+                    .font(.caption)
+                if let date = g.derniereEcriture {
+                    Text("Dernier échange : \(g.dernierDepot), \(date.formatted(.relative(presentation: .named)))")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
         }
     }
 
@@ -174,6 +203,14 @@ struct PanneauView: View {
 
     private func octets(_ ko: Double) -> String {
         ByteCountFormatter.string(fromByteCount: Int64(ko * 1024), countStyle: .binary)
+    }
+
+    private func taille(_ octets: Double) -> String {
+        ByteCountFormatter.string(fromByteCount: Int64(octets), countStyle: .binary)
+    }
+
+    private func debit(_ octetsParSeconde: Double) -> String {
+        taille(octetsParSeconde) + "/s"
     }
 
     private func duree(_ secondes: Int) -> String {
