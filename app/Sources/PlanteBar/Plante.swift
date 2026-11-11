@@ -70,6 +70,7 @@ final class Plante: ObservableObject {
     @Published var git: DepotsGit?
     @Published var enSauvegarde = false
     @Published var serviceEnCours: String?
+    @Published var enRedemarrage = false
     @Published var message = ""
     @Published var derniereSauvegarde: Date?
 
@@ -77,6 +78,13 @@ final class Plante: ObservableObject {
     private var minuteurRapide: Timer?
     private var finMesuresRapides: Date?
     private var mesureEnCours = false
+    private var minuteurRedemarrage: Timer?
+    private var debutRedemarrage: Date?
+    private var aEteInjoignable = false
+
+    private static let delaiAvantRedemarrage = 3          // secondes : laisse SSH se fermer proprement
+    private static let intervalleSuiviRedemarrage: TimeInterval = 6
+    private static let dureeMaxRedemarrage: TimeInterval = 300
     private var precedent: (recus: Double, envoyes: Double, horloge: Double)?
 
     /// Si le panneau ne signale pas sa fermeture, les mesures rapides s'arrêtent seules.
@@ -117,10 +125,12 @@ final class Plante: ObservableObject {
                 joignable = false
                 etat = [:]
                 sante = nil
+                suivreRedemarrage()
                 return
             }
             lire(r.sortie)
             joignable = true
+            suivreRedemarrage()
         }
     }
 
@@ -232,6 +242,56 @@ final class Plante: ObservableObject {
             message = r.code == 0 ? "\(service) redémarré" : "Échec du redémarrage de \(service)"
             actualiser()
         }
+    }
+
+    /// Redémarre tout le serveur, après une confirmation explicite (le bouton « Annuler » est le choix par défaut).
+    func redemarrerServeur() {
+        guard joignable == true, !enRedemarrage, !enSauvegarde, serviceEnCours == nil else { return }
+        let alerte = NSAlert()
+        alerte.alertStyle = .warning
+        alerte.messageText = "Redémarrer plante ?"
+        alerte.informativeText = "Le serveur sera indisponible 1 à 2 minutes : l'écran, Plan de travail, "
+            + "le Portfolio et Syncthing seront coupés. S'il ne revient pas, il faudra le vérifier sur place."
+        alerte.addButton(withTitle: "Annuler")
+        alerte.addButton(withTitle: "Redémarrer")
+        guard alerte.runModal() == .alertSecondButtonReturn else { return }
+
+        message = "Envoi de l'ordre de redémarrage…"
+        Task { [self] in
+            // Programmé dans quelques secondes : SSH répond avant l'arrêt, sans fausse erreur de connexion.
+            let r = await SSH.lancer("sudo -n systemd-run --on-active=\(Self.delaiAvantRedemarrage)s systemctl reboot")
+            guard r.code == 0 else {
+                message = "Échec : le redémarrage n'a pas été lancé"
+                return
+            }
+            enRedemarrage = true
+            aEteInjoignable = false
+            debutRedemarrage = Date()
+            message = "Redémarrage en cours…"
+            minuteurRedemarrage?.invalidate()
+            minuteurRedemarrage = Timer.scheduledTimer(withTimeInterval: Self.intervalleSuiviRedemarrage, repeats: true) { [weak self] _ in
+                Task { @MainActor in self?.actualiser() }
+            }
+        }
+    }
+
+    /// Appelé après chaque mesure : détecte la coupure, puis le retour de plante.
+    private func suivreRedemarrage() {
+        guard enRedemarrage, let debut = debutRedemarrage else { return }
+        let ecoule = Int(Date().timeIntervalSince(debut))
+        if joignable == false { aEteInjoignable = true }
+        if joignable == true && aEteInjoignable {
+            terminerSuiviRedemarrage("plante a redémarré en \(ecoule) s")
+        } else if Date().timeIntervalSince(debut) > Self.dureeMaxRedemarrage {
+            terminerSuiviRedemarrage("plante n'est pas revenu après 5 min : à vérifier sur place")
+        }
+    }
+
+    private func terminerSuiviRedemarrage(_ texte: String) {
+        enRedemarrage = false
+        minuteurRedemarrage?.invalidate()
+        minuteurRedemarrage = nil
+        message = texte
     }
 
     func sauvegarder() {

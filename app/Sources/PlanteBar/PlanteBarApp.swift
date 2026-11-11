@@ -161,6 +161,15 @@ struct PanneauView: View {
 
     private var pied: some View {
         VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Button(role: .destructive) { plante.redemarrerServeur() } label: {
+                    Label("Redémarrer plante…", systemImage: "power")
+                }
+                .disabled(plante.joignable != true || plante.enRedemarrage
+                          || plante.enSauvegarde || plante.serviceEnCours != nil)
+                .help("Redémarre tout le serveur, après confirmation")
+                if plante.enRedemarrage { ProgressView().controlSize(.small) }
+            }
             Toggle("Lancer à l'ouverture de session", isOn: Binding(
                 get: { plante.demarrageAuto },
                 set: { plante.changerDemarrageAuto($0) }))
