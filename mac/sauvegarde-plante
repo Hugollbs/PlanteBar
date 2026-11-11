@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Lance la sauvegarde sur plante puis en copie l'archive sur ce Mac.
+set -euo pipefail
+
+SSH_HOST="nixos"
+TAILSCALE_ADDR="100.64.0.1"
+LOCAL_DIR="$HOME/Backups/git"
+SSH_BASE=(-o BatchMode=yes -o ConnectTimeout=5)
+
+# À la maison l'alias SSH suffit ; sinon on passe par l'adresse Tailscale.
+if ssh "${SSH_BASE[@]}" "$SSH_HOST" true 2>/dev/null; then
+  OPTS=("${SSH_BASE[@]}")
+elif ssh "${SSH_BASE[@]}" -o HostName="$TAILSCALE_ADDR" "$SSH_HOST" true 2>/dev/null; then
+  OPTS=("${SSH_BASE[@]}" -o HostName="$TAILSCALE_ADDR")
+else
+  echo "ERREUR: plante injoignable (Tailscale lancé ?)" >&2
+  exit 1
+fi
+
+mkdir -p "$LOCAL_DIR"
+remote_archive=$(ssh "${OPTS[@]}" "$SSH_HOST" '~/bin/backup-git' | tail -n 1)
+name=$(basename "$remote_archive")
+
+scp -q -p "${OPTS[@]}" "$SSH_HOST:$remote_archive" "$LOCAL_DIR/$name"
+
+# La copie doit être identique à l'original, sinon elle ne sert à rien.
+remote_sum=$(ssh "${OPTS[@]}" "$SSH_HOST" "sha256sum '$remote_archive'" | cut -d' ' -f1)
+local_sum=$(shasum -a 256 "$LOCAL_DIR/$name" | cut -d' ' -f1)
+[ "$remote_sum" = "$local_sum" ] || { echo "ERREUR: copie différente de l'original" >&2; exit 1; }
+
+echo "$LOCAL_DIR/$name"

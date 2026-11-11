@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Compile PlanteBar et assemble PlanteBar.app (barre de menus, sans icône dans le Dock).
+set -euo pipefail
+cd "$(dirname "$0")"
+
+swift build -c release
+APP="build/PlanteBar.app"
+rm -rf "$APP"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+cp "$(swift build -c release --show-bin-path)/PlanteBar" "$APP/Contents/MacOS/PlanteBar"
+cp ../mac/sauvegarde-plante "$APP/Contents/Resources/sauvegarde-plante"
+cat > "$APP/Contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>CFBundleName</key><string>PlanteBar</string>
+  <key>CFBundleIdentifier</key><string>local.plantebar</string>
+  <key>CFBundleExecutable</key><string>PlanteBar</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleVersion</key><string>1</string>
+  <key>LSMinimumSystemVersion</key><string>14.0</string>
+  <key>LSUIElement</key><true/>
+</dict></plist>
+PLIST
+xattr -cr "$APP"
+codesign --force --sign - "$APP"
+echo "$APP"
