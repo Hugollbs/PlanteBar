@@ -11,9 +11,12 @@ struct Sante {
     var memDispo = 0.0
     var temperature: Double?
     var servicesEnEchec = 0
+    var coeurs = 1.0
 
     var partDisque: Double { disqueTotal > 0 ? disqueUtilise / disqueTotal : 0 }
     var partMemoire: Double { memTotale > 0 ? 1 - memDispo / memTotale : 0 }
+    /// Charge rapportée au nombre de cœurs : 1 = processeur occupé à plein.
+    var partCharge: Double { coeurs > 0 ? charge / coeurs : 0 }
 }
 
 struct Reseau {
@@ -40,6 +43,7 @@ final class Plante: ObservableObject {
     // Un script envoyé à `bash -s` : une seule connexion SSH pour tout lire.
     private static let scriptSante = """
     echo "load=$(cut -d' ' -f1 /proc/loadavg)"
+    echo "coeurs=$(nproc)"
     echo "uptime=$(cut -d. -f1 /proc/uptime)"
     echo "disque=$(df -P / | awk 'NR==2{print $3, $2}')"
     echo "memoire=$(awk '/MemTotal/{t=$2}/MemAvailable/{a=$2}END{print t, a}' /proc/meminfo)"
@@ -71,8 +75,30 @@ final class Plante: ObservableObject {
     @Published var enSauvegarde = false
     @Published var serviceEnCours: String?
     @Published var enRedemarrage = false
-    @Published var message = ""
+    @Published var enActualisation = false
     @Published var derniereSauvegarde: Date?
+    @Published var historiqueRecu: [Double] = []
+    @Published var historiqueEnvoye: [Double] = []
+
+    /// Les messages s'effacent seuls, sauf pendant une action longue (sauvegarde, redémarrage).
+    @Published var message = "" {
+        didSet { programmerEffacement(message) }
+    }
+
+    private static let tailleHistorique = 40
+    private static let dureeMessage: Duration = .seconds(6)
+
+    var servicesEnPanne: [String] {
+        Self.services.filter { etat[$0] != nil && etat[$0] != "active" }
+    }
+
+    private func programmerEffacement(_ texte: String) {
+        guard !texte.isEmpty else { return }
+        Task {
+            try? await Task.sleep(for: Self.dureeMessage)
+            if message == texte, !enSauvegarde, !enRedemarrage, serviceEnCours == nil { message = "" }
+        }
+    }
 
     private var minuteur: Timer?
     private var minuteurRapide: Timer?
@@ -119,8 +145,10 @@ final class Plante: ObservableObject {
 
     func actualiser() {
         derniereSauvegarde = lireDerniereSauvegarde()
+        enActualisation = true
         Task {
             let r = await SSH.lancer("bash -s", entree: Self.scriptSante)
+            enActualisation = false
             if r.code == 255 {
                 joignable = false
                 etat = [:]
@@ -166,6 +194,7 @@ final class Plante: ObservableObject {
                     git = depots
                 }
             case "load": s.charge = nombres.first ?? 0
+            case "coeurs": s.coeurs = max(nombres.first ?? 1, 1)
             case "uptime": s.uptime = Int(nombres.first ?? 0)
             case "disque" where nombres.count == 2: (s.disqueUtilise, s.disqueTotal) = (nombres[0], nombres[1])
             case "memoire" where nombres.count == 2: (s.memTotale, s.memDispo) = (nombres[0], nombres[1])
@@ -190,6 +219,8 @@ final class Plante: ObservableObject {
             let duree = horloge - p.horloge
             mesure.debitRecu = (octets.recus - p.recus) / duree
             mesure.debitEnvoye = (octets.envoyes - p.envoyes) / duree
+            historiqueRecu = Array((historiqueRecu + [mesure.debitRecu]).suffix(Self.tailleHistorique))
+            historiqueEnvoye = Array((historiqueEnvoye + [mesure.debitEnvoye]).suffix(Self.tailleHistorique))
         }
         precedent = (octets.recus, octets.envoyes, horloge)
         reseau = mesure
