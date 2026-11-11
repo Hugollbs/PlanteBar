@@ -34,9 +34,10 @@ struct PanneauView: View {
             if !plante.message.isEmpty { bandeau }
         }
         .padding(12)
-        .frame(width: 300)
-        .animation(.easeInOut(duration: 0.2), value: plante.message)
-        .animation(.easeInOut(duration: 0.2), value: servicesDeplies)
+        // Hauteur imposée par le contenu et ancrage en haut : sans ça, la fenêtre garde sa taille
+        // précédente quand le contenu rétrécit et le panneau flotte loin sous la barre de menus.
+        .frame(width: 300, alignment: .top)
+        .fixedSize(horizontal: false, vertical: true)
         .onAppear {
             plante.actualiser()
             plante.panneauOuvert()
@@ -247,6 +248,13 @@ struct PanneauView: View {
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
+                if !plante.detailInjoignable.isEmpty {
+                    Text(plante.detailInjoignable)
+                        .font(.system(size: 9, design: .monospaced))
+                        .foregroundStyle(.tertiary)
+                        .multilineTextAlignment(.center)
+                        .textSelection(.enabled)
+                }
                 Button("Réessayer") { plante.actualiser() }.buttonStyle(StylePrincipal())
             }
             .frame(maxWidth: .infinity)
@@ -277,7 +285,6 @@ struct PanneauView: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 7)
         .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 
     // MARK: - Mise en forme

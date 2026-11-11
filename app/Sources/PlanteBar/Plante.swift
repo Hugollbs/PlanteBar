@@ -76,6 +76,7 @@ final class Plante: ObservableObject {
     @Published var serviceEnCours: String?
     @Published var enRedemarrage = false
     @Published var enActualisation = false
+    @Published var detailInjoignable = ""
     @Published var derniereSauvegarde: Date?
     @Published var historiqueRecu: [Double] = []
     @Published var historiqueEnvoye: [Double] = []
@@ -153,9 +154,12 @@ final class Plante: ObservableObject {
                 joignable = false
                 etat = [:]
                 sante = nil
+                detailInjoignable = r.sortie
+                Journal.ecrire("injoignable — \(r.sortie.replacingOccurrences(of: "\n", with: " | "))")
                 suivreRedemarrage()
                 return
             }
+            detailInjoignable = ""
             lire(r.sortie)
             joignable = true
             suivreRedemarrage()

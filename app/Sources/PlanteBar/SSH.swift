@@ -13,12 +13,17 @@ enum SSH {
     /// Essaie l'alias SSH (maison), puis l'adresse Tailscale. 255 = connexion impossible.
     /// `entree` est envoyé sur l'entrée standard (pour `bash -s`).
     static func lancer(_ commande: String, entree: String? = nil) async -> Resultat {
-        let variantes: [[String]] = [[], ["-o", "HostName=\(adresseTailscale)"]]
-        for extra in variantes {
-            let r = await executer("/usr/bin/ssh", base + extra + [hote, commande], entree: entree)
+        let variantes: [(nom: String, options: [String])] = [("réseau local", []),
+                                                             ("Tailscale", ["-o", "HostName=\(adresseTailscale)"])]
+        var erreurs: [String] = []
+        for variante in variantes {
+            let r = await executer("/usr/bin/ssh", base + variante.options + [hote, commande], entree: entree)
             if r.code != 255 { return r }
+            let ligne = r.sortie.split(separator: "\n").last.map(String.init) ?? "pas de réponse"
+            erreurs.append("\(variante.nom) : \(ligne)")
         }
-        return Resultat(code: 255, sortie: "")
+        // On garde la raison de chaque échec : c'est elle qui permet de comprendre un « injoignable ».
+        return Resultat(code: 255, sortie: erreurs.joined(separator: "\n"))
     }
 
     static func executer(_ chemin: String, _ arguments: [String], entree: String? = nil) async -> Resultat {

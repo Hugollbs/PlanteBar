@@ -214,3 +214,21 @@ enum Format {
         date.formatted(.relative(presentation: .named, unitsStyle: .abbreviated).locale(locale))
     }
 }
+
+/// Journal minimal dans ~/Library/Logs/PlanteBar.log, pour comprendre un échec après coup.
+enum Journal {
+    static let fichier = FileManager.default.homeDirectoryForCurrentUser
+        .appendingPathComponent("Library/Logs/PlanteBar.log")
+
+    static func ecrire(_ texte: String) {
+        let ligne = "\(Date().formatted(.iso8601)) \(texte)\n"
+        guard let donnees = ligne.data(using: .utf8) else { return }
+        if let poignee = try? FileHandle(forWritingTo: fichier) {
+            defer { try? poignee.close() }
+            _ = try? poignee.seekToEnd()
+            try? poignee.write(contentsOf: donnees)
+        } else {
+            try? donnees.write(to: fichier)
+        }
+    }
+}
