@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 enum Theme {
@@ -229,6 +230,43 @@ enum Journal {
             try? poignee.write(contentsOf: donnees)
         } else {
             try? donnees.write(to: fichier)
+        }
+    }
+}
+
+/// Cale la fenêtre du panneau sur la hauteur réelle du contenu, bord supérieur fixe.
+/// macOS garde sinon l'ancienne hauteur quand le contenu rétrécit : le panneau flotte alors
+/// sous la barre de menus, centré dans une fenêtre trop grande.
+struct AjusteFenetre: NSViewRepresentable {
+    let hauteur: CGFloat
+
+    func makeNSView(context: Context) -> VueAjustement { VueAjustement() }
+
+    func updateNSView(_ vue: VueAjustement, context: Context) { vue.hauteur = hauteur }
+}
+
+final class VueAjustement: NSView {
+    var hauteur: CGFloat = 0 {
+        didSet { if hauteur != oldValue { ajuster() } }
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        ajuster()
+    }
+
+    private func ajuster() {
+        // Reporté d'un tour de boucle : la fenêtre est en cours de mise en page quand SwiftUI nous appelle.
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let fenetre = self.window, self.hauteur > 0 else { return }
+            let cadre = fenetre.frame
+            let contenu = fenetre.contentRect(forFrameRect: cadre)
+            guard abs(contenu.height - self.hauteur) > 0.5 else { return }
+            Journal.ecrire("fenêtre : contenu \(Int(contenu.height)) pt -> \(Int(self.hauteur)) pt, haut à \(Int(cadre.maxY))")
+            let cible = fenetre.frameRect(forContentRect: NSRect(origin: .zero,
+                                                                  size: NSSize(width: contenu.width, height: self.hauteur)))
+            fenetre.setFrame(NSRect(x: cadre.minX, y: cadre.maxY - cible.height,
+                                    width: cadre.width, height: cible.height), display: true)
         }
     }
 }

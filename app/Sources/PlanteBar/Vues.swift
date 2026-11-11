@@ -38,6 +38,7 @@ struct PanneauView: View {
         // précédente quand le contenu rétrécit et le panneau flotte loin sous la barre de menus.
         .frame(width: 300, alignment: .top)
         .fixedSize(horizontal: false, vertical: true)
+        .background(GeometryReader { g in AjusteFenetre(hauteur: g.size.height) })
         .onAppear {
             plante.actualiser()
             plante.panneauOuvert()
