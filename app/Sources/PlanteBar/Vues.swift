@@ -4,9 +4,13 @@ struct PanneauView: View {
     @ObservedObject var plante: Plante
     @State private var servicesDeplies = false
 
+    private static let adresseCV = URL(string: "https://plante.example.ts.net:8443/cv-modulaire/")!
+    private static let largeurPanneau: CGFloat = 300
+
     private let raccourcis: [(titre: String, symbole: String, adresse: String)] = [
         ("Planning", "calendar", "https://plante.example.ts.net"),
         ("Portfolio", "person.crop.square", "https://plante.example.ts.net:8443"),
+        ("CV", "doc.text", adresseCV.absoluteString),
         ("Écran", "display", "http://192.168.1.10:8090"),
     ]
 
@@ -36,9 +40,11 @@ struct PanneauView: View {
         .padding(12)
         // Hauteur imposée par le contenu et ancrage en haut : sans ça, la fenêtre garde sa taille
         // précédente quand le contenu rétrécit et le panneau flotte loin sous la barre de menus.
-        .frame(width: 300, alignment: .top)
+        .frame(width: Self.largeurPanneau, alignment: .top)
         .fixedSize(horizontal: false, vertical: true)
-        .background(GeometryReader { g in AjusteFenetre(hauteur: g.size.height) })
+        .background(Theme.fond.ignoresSafeArea())
+        .foregroundStyle(Theme.texte)
+        .background(GeometryReader { g in AjusteFenetre(taille: g.size) })
         .onAppear {
             plante.actualiser()
             plante.panneauOuvert()
@@ -56,8 +62,8 @@ struct PanneauView: View {
             }
             .frame(width: 34, height: 34)
             VStack(alignment: .leading, spacing: 1) {
-                Text("plante").font(.system(size: 15, weight: .semibold))
-                Text(sousTitre).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+                Text("plante").font(Theme.titre(17))
+                Text(sousTitre).font(.system(size: 11)).foregroundStyle(Theme.texteDiscret).lineLimit(1)
             }
             Spacer()
             BoutonIcone(symbole: "arrow.clockwise", aide: "Actualiser", tourne: plante.enActualisation) {
@@ -93,10 +99,10 @@ struct PanneauView: View {
     }
 
     private var couleurEtat: Color {
-        if plante.enRedemarrage { return .orange }
+        if plante.enRedemarrage { return Theme.accent }
         switch plante.joignable {
-        case .some(true): return plante.alerte ? .orange : Theme.plante
-        case .some(false): return .red
+        case .some(true): return plante.alerte ? Theme.accent : Theme.succes
+        case .some(false): return Theme.danger
         case .none: return .gray
         }
     }
@@ -149,7 +155,7 @@ struct PanneauView: View {
                     if let g = plante.git, let date = g.derniereEcriture {
                         Text("Dernier échange git : \(g.dernierDepot), \(Format.relatif(date))")
                             .font(.system(size: 10))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Theme.texteDiscret)
                             .lineLimit(1)
                     }
                 }
@@ -174,12 +180,12 @@ struct PanneauView: View {
                 Button { servicesDeplies.toggle() } label: {
                     HStack(spacing: 7) {
                         Image(systemName: enPanne.isEmpty ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
-                            .foregroundStyle(enPanne.isEmpty ? Theme.plante : .red)
+                            .foregroundStyle(enPanne.isEmpty ? Theme.succes : Theme.danger)
                         Text(resumeServices(enPanne)).font(.system(size: 12, weight: .medium))
                         Spacer()
                         Image(systemName: "chevron.right")
                             .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(Theme.texteDiscret.opacity(0.7))
                             .rotationEffect(.degrees(servicesDeplies ? 90 : 0))
                     }
                     .contentShape(Rectangle())
@@ -188,6 +194,7 @@ struct PanneauView: View {
                 ForEach(visibles, id: \.self) { nom in
                     LigneService(nom: nom,
                                  etat: plante.etat[nom],
+                                 optionnel: Plante.servicesOptionnels.contains(nom),
                                  enCours: plante.serviceEnCours == nom,
                                  actif: plante.joignable == true && plante.serviceEnCours == nil) {
                         plante.redemarrer(nom)
@@ -199,7 +206,7 @@ struct PanneauView: View {
 
     private func resumeServices(_ enPanne: [String]) -> String {
         if plante.etat.isEmpty { return "Services…" }
-        if enPanne.isEmpty { return "\(Plante.services.count) services actifs" }
+        if enPanne.isEmpty { return "\(plante.etat.values.filter { $0 == "active" }.count) services actifs" }
         return enPanne.count == 1 ? "1 service arrêté" : "\(enPanne.count) services arrêtés"
     }
 
@@ -210,11 +217,11 @@ struct PanneauView: View {
             HStack(spacing: 10) {
                 Image(systemName: "externaldrive.fill")
                     .font(.system(size: 15))
-                    .foregroundStyle(Theme.plante)
+                    .foregroundStyle(Theme.accent)
                     .frame(width: 22)
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Sauvegarde").font(.system(size: 12, weight: .medium))
-                    Text(texteSauvegarde).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1)
+                    Text(texteSauvegarde).font(.system(size: 10)).foregroundStyle(Theme.texteDiscret).lineLimit(1)
                 }
                 Spacer()
                 if plante.enSauvegarde {
@@ -243,16 +250,16 @@ struct PanneauView: View {
     private var carteInjoignable: some View {
         Carte {
             VStack(spacing: 8) {
-                Image(systemName: "wifi.exclamationmark").font(.system(size: 22)).foregroundStyle(.orange)
-                Text("plante ne répond pas").font(.system(size: 13, weight: .semibold))
+                Image(systemName: "wifi.exclamationmark").font(.system(size: 22)).foregroundStyle(Theme.accent)
+                Text("plante ne répond pas").font(Theme.titre(14))
                 Text("Vérifie que Tailscale est lancé sur ce Mac, ou que plante est allumé.")
                     .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.texteDiscret)
                     .multilineTextAlignment(.center)
                 if !plante.detailInjoignable.isEmpty {
                     Text(plante.detailInjoignable)
                         .font(.system(size: 9, design: .monospaced))
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(Theme.texteDiscret.opacity(0.7))
                         .multilineTextAlignment(.center)
                         .textSelection(.enabled)
                 }
@@ -267,10 +274,10 @@ struct PanneauView: View {
         Carte {
             VStack(spacing: 8) {
                 ProgressView().controlSize(.small)
-                Text("plante redémarre…").font(.system(size: 13, weight: .semibold))
+                Text("plante redémarre…").font(Theme.titre(14))
                 Text("Il revient en général en 1 à 2 minutes.")
                     .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.texteDiscret)
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 6)
@@ -279,13 +286,13 @@ struct PanneauView: View {
 
     private var bandeau: some View {
         HStack(spacing: 6) {
-            Image(systemName: "info.circle.fill").foregroundStyle(.secondary)
+            Image(systemName: "info.circle.fill").foregroundStyle(Theme.texteDiscret)
             Text(plante.message).font(.system(size: 11)).lineLimit(2)
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 7)
-        .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .background(Theme.surfaceSurvol, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 
     // MARK: - Mise en forme

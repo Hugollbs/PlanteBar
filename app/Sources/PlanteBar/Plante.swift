@@ -37,6 +37,8 @@ struct DepotsGit {
 @MainActor
 final class Plante: ObservableObject {
     static let services = ["ecran", "cage-tty1", "planning", "nginx", "syncthing", "tailscaled"]
+    /// Éteindre l'écran arrête ces services : ce n'est pas une panne.
+    static let servicesOptionnels: Set<String> = ["ecran", "cage-tty1"]
     static let seuilDisque = 0.9
     static let seuilTemperature = 80.0
 
@@ -90,7 +92,7 @@ final class Plante: ObservableObject {
     private static let dureeMessage: Duration = .seconds(6)
 
     var servicesEnPanne: [String] {
-        Self.services.filter { etat[$0] != nil && etat[$0] != "active" }
+        Self.services.filter { !Self.servicesOptionnels.contains($0) && etat[$0] != nil && etat[$0] != "active" }
     }
 
     private func programmerEffacement(_ texte: String) {
@@ -132,7 +134,7 @@ final class Plante: ObservableObject {
     /// Vrai si un service est tombé, si le disque se remplit ou si le processeur chauffe.
     var alerte: Bool {
         guard joignable == true else { return false }
-        if etat.values.contains(where: { $0 != "active" }) { return true }
+        if !servicesEnPanne.isEmpty { return true }
         guard let s = sante else { return false }
         return s.partDisque > Self.seuilDisque
             || (s.temperature ?? 0) > Self.seuilTemperature
