@@ -245,7 +245,7 @@ struct PanneauView: View {
                     .frame(width: 22)
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Mise à jour").font(.system(size: 12, weight: .medium))
-                    Text("Pousse main, plante l'applique")
+                    Text("Plante tire main (GitHub) et l'applique")
                         .font(.system(size: 10)).foregroundStyle(Theme.texteDiscret).lineLimit(1)
                 }
                 Spacer()

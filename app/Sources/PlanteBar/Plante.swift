@@ -351,7 +351,8 @@ final class Plante: ObservableObject {
         }
     }
 
-    /// Pousse `main` depuis le Mac, puis plante tire et applique la config (script `deploie-plante`).
+    /// Plante tire `main` depuis GitHub (en SSH) puis applique la config (script `deploie-plante`).
+    /// Le Mac ne pousse rien : le `git push` se fait avant, à la main.
     /// Confirmation obligatoire : `switch` est définitif et peut interrompre des services quelques secondes.
     func deployer() {
         guard joignable == true, !enDeploiement, !enSauvegarde, !enRedemarrage, serviceEnCours == nil else { return }
@@ -362,9 +363,9 @@ final class Plante: ObservableObject {
         let alerte = NSAlert()
         alerte.alertStyle = .warning
         alerte.messageText = "Mettre à jour plante ?"
-        alerte.informativeText = "Le commit de la branche main sera envoyé à plante, qui appliquera la "
-            + "configuration (dry-build puis switch). Seul ce qui est commité est déployé. "
-            + "Des services peuvent redémarrer quelques secondes."
+        alerte.informativeText = "Plante va tirer la branche main depuis GitHub puis appliquer la "
+            + "configuration (dry-build puis switch). As-tu bien poussé (git push) ? Sinon l'ancien "
+            + "commit sera redéployé. Des services peuvent redémarrer quelques secondes."
         alerte.addButton(withTitle: "Annuler")
         alerte.addButton(withTitle: "Déployer")
         guard alerte.runModal() == .alertSecondButtonReturn else { return }
