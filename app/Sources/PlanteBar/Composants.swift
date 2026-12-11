@@ -199,13 +199,12 @@ struct Tuile: View {
 struct LigneService: View {
     let nom: String
     let etat: String?
-    let optionnel: Bool
     let enCours: Bool
     let actif: Bool
     let redemarrer: () -> Void
     @State private var survol = false
 
-    private var enPanne: Bool { !optionnel && etat != nil && etat != "active" }
+    private var enPanne: Bool { etat != nil && etat != "active" }
 
     var body: some View {
         HStack(spacing: 8) {
@@ -214,7 +213,6 @@ struct LigneService: View {
                 .frame(width: 6, height: 6)
             Text(nom).font(.system(size: 12))
             if enPanne, let etat { Text(etat).font(.system(size: 10)).foregroundStyle(Theme.danger) }
-            if optionnel, let etat, etat != "active" { Text("éteint").font(.system(size: 10)).foregroundStyle(Theme.texteDiscret) }
             Spacer()
             if enCours {
                 ProgressView().controlSize(.mini)

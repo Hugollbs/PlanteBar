@@ -8,10 +8,9 @@ struct PanneauView: View {
     private static let largeurPanneau: CGFloat = 300
 
     private let raccourcis: [(titre: String, symbole: String, adresse: String)] = [
-        ("Planning", "calendar", "https://plante.example.ts.net"),
+        ("Project", "checklist", "https://plante.example.ts.net"),
         ("Portfolio", "person.crop.square", "https://plante.example.ts.net:8443"),
         ("CV", "doc.text", adresseCV.absoluteString),
-        ("Écran", "display", "http://192.168.1.10:8090"),
     ]
 
     /// En dessous de ce débit, la courbe n'est pas étirée : le bruit de fond reste plat.
@@ -194,7 +193,6 @@ struct PanneauView: View {
                 ForEach(visibles, id: \.self) { nom in
                     LigneService(nom: nom,
                                  etat: plante.etat[nom],
-                                 optionnel: Plante.servicesOptionnels.contains(nom),
                                  enCours: plante.serviceEnCours == nom,
                                  actif: plante.joignable == true && plante.serviceEnCours == nil) {
                         plante.redemarrer(nom)

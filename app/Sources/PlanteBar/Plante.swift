@@ -36,9 +36,7 @@ struct DepotsGit {
 
 @MainActor
 final class Plante: ObservableObject {
-    static let services = ["ecran", "cage-tty1", "planning", "nginx", "syncthing", "tailscaled"]
-    /// Éteindre l'écran arrête ces services : ce n'est pas une panne.
-    static let servicesOptionnels: Set<String> = ["ecran", "cage-tty1"]
+    static let services = ["project", "nginx", "tailscaled"]
     static let seuilDisque = 0.9
     static let seuilTemperature = 80.0
 
@@ -92,7 +90,7 @@ final class Plante: ObservableObject {
     private static let dureeMessage: Duration = .seconds(6)
 
     var servicesEnPanne: [String] {
-        Self.services.filter { !Self.servicesOptionnels.contains($0) && etat[$0] != nil && etat[$0] != "active" }
+        Self.services.filter { etat[$0] != nil && etat[$0] != "active" }
     }
 
     private func programmerEffacement(_ texte: String) {
@@ -287,8 +285,8 @@ final class Plante: ObservableObject {
         let alerte = NSAlert()
         alerte.alertStyle = .warning
         alerte.messageText = "Redémarrer plante ?"
-        alerte.informativeText = "Le serveur sera indisponible 1 à 2 minutes : l'écran, Plan de travail, "
-            + "le Portfolio et Syncthing seront coupés. S'il ne revient pas, il faudra le vérifier sur place."
+        alerte.informativeText = "Le serveur sera indisponible 1 à 2 minutes : Project et le "
+            + "Portfolio seront coupés. S'il ne revient pas, il faudra le vérifier sur place."
         alerte.addButton(withTitle: "Annuler")
         alerte.addButton(withTitle: "Redémarrer")
         guard alerte.runModal() == .alertSecondButtonReturn else { return }
