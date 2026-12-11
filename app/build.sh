@@ -9,6 +9,7 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$(swift build -c release --show-bin-path)/PlanteBar" "$APP/Contents/MacOS/PlanteBar"
 cp ../mac/sauvegarde-plante "$APP/Contents/Resources/sauvegarde-plante"
+cp ../../deploie-plante "$APP/Contents/Resources/deploie-plante"
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

@@ -33,6 +33,7 @@ struct PanneauView: View {
                     }
                 }
                 sauvegarde
+                deploiement
             }
             if !plante.message.isEmpty { bandeau }
         }
@@ -228,6 +229,32 @@ struct PanneauView: View {
                     Button("Sauvegarder") { plante.sauvegarder() }
                         .buttonStyle(StylePrincipal())
                         .disabled(plante.joignable != true)
+                }
+            }
+        }
+    }
+
+    // MARK: - Mise à jour du serveur
+
+    private var deploiement: some View {
+        Carte {
+            HStack(spacing: 10) {
+                Image(systemName: "arrow.up.circle.fill")
+                    .font(.system(size: 15))
+                    .foregroundStyle(Theme.accent)
+                    .frame(width: 22)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Mise à jour").font(.system(size: 12, weight: .medium))
+                    Text("Pousse main, plante l'applique")
+                        .font(.system(size: 10)).foregroundStyle(Theme.texteDiscret).lineLimit(1)
+                }
+                Spacer()
+                if plante.enDeploiement {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Button("Déployer") { plante.deployer() }
+                        .buttonStyle(StylePrincipal())
+                        .disabled(plante.joignable != true || plante.enSauvegarde || plante.serviceEnCours != nil)
                 }
             }
         }

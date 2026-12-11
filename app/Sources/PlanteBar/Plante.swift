@@ -73,6 +73,7 @@ final class Plante: ObservableObject {
     @Published var reseau: Reseau?
     @Published var git: DepotsGit?
     @Published var enSauvegarde = false
+    @Published var enDeploiement = false
     @Published var serviceEnCours: String?
     @Published var enRedemarrage = false
     @Published var enActualisation = false
@@ -97,7 +98,7 @@ final class Plante: ObservableObject {
         guard !texte.isEmpty else { return }
         Task {
             try? await Task.sleep(for: Self.dureeMessage)
-            if message == texte, !enSauvegarde, !enRedemarrage, serviceEnCours == nil { message = "" }
+            if message == texte, !enSauvegarde, !enDeploiement, !enRedemarrage, serviceEnCours == nil { message = "" }
         }
     }
 
@@ -281,7 +282,7 @@ final class Plante: ObservableObject {
 
     /// Redémarre tout le serveur, après une confirmation explicite (le bouton « Annuler » est le choix par défaut).
     func redemarrerServeur() {
-        guard joignable == true, !enRedemarrage, !enSauvegarde, serviceEnCours == nil else { return }
+        guard joignable == true, !enRedemarrage, !enSauvegarde, !enDeploiement, serviceEnCours == nil else { return }
         let alerte = NSAlert()
         alerte.alertStyle = .warning
         alerte.messageText = "Redémarrer plante ?"
@@ -347,6 +348,42 @@ final class Plante: ObservableObject {
                 message = "Échec : " + detail
             }
             derniereSauvegarde = lireDerniereSauvegarde()
+        }
+    }
+
+    /// Pousse `main` depuis le Mac, puis plante tire et applique la config (script `deploie-plante`).
+    /// Confirmation obligatoire : `switch` est définitif et peut interrompre des services quelques secondes.
+    func deployer() {
+        guard joignable == true, !enDeploiement, !enSauvegarde, !enRedemarrage, serviceEnCours == nil else { return }
+        guard let script = Bundle.main.path(forResource: "deploie-plante", ofType: nil) else {
+            message = "Script de déploiement introuvable"
+            return
+        }
+        let alerte = NSAlert()
+        alerte.alertStyle = .warning
+        alerte.messageText = "Mettre à jour plante ?"
+        alerte.informativeText = "Le commit de la branche main sera envoyé à plante, qui appliquera la "
+            + "configuration (dry-build puis switch). Seul ce qui est commité est déployé. "
+            + "Des services peuvent redémarrer quelques secondes."
+        alerte.addButton(withTitle: "Annuler")
+        alerte.addButton(withTitle: "Déployer")
+        guard alerte.runModal() == .alertSecondButtonReturn else { return }
+
+        enDeploiement = true
+        message = "Déploiement en cours…"
+        Task {
+            let r = await SSH.executer("/bin/bash", [script])
+            enDeploiement = false
+            if r.code == 0 {
+                let commit = r.sortie.split(separator: "\n")
+                    .first { $0.hasPrefix("Commit déployé : ") }
+                    .map { String($0.dropFirst("Commit déployé : ".count)) } ?? "OK"
+                message = "Déployé : " + commit
+            } else {
+                let detail = r.sortie.split(separator: "\n").last.map(String.init) ?? "erreur inconnue"
+                message = "Échec du déploiement : " + detail
+            }
+            actualiser()
         }
     }
 
