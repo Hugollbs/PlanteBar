@@ -27,13 +27,6 @@ struct Reseau {
     var debitEnvoye = 0.0
 }
 
-struct DepotsGit {
-    var nombre = 0
-    var taille = 0.0        // en Ko
-    var dernierDepot = ""
-    var derniereEcriture: Date?
-}
-
 @MainActor
 final class Plante: ObservableObject {
     static let services = ["project", "nginx", "tailscaled"]
@@ -52,9 +45,6 @@ final class Plante: ObservableObject {
     done
     echo "echecs=$(systemctl --failed --no-legend | wc -l)"
     for s in \(services.joined(separator: " ")); do echo "svc.$s=$(systemctl is-active $s)"; done
-    echo "git=$(ls -d $HOME/git/*.git 2>/dev/null | wc -l) $(du -sk $HOME/git | cut -f1)"
-    p=$(find $HOME/git -type f -printf '%T@ %h\\n' 2>/dev/null | sort -n | tail -1)
-    echo "gitdernier=$(echo "$p" | sed -E 's#^([0-9.]+) .*/git/([^/]+)(/.*)?$#\\1 \\2#')"
     \(scriptReseau)
     """
 
@@ -71,18 +61,15 @@ final class Plante: ObservableObject {
     @Published var etat: [String: String] = [:]
     @Published var sante: Sante?
     @Published var reseau: Reseau?
-    @Published var git: DepotsGit?
-    @Published var enSauvegarde = false
     @Published var enDeploiement = false
     @Published var serviceEnCours: String?
     @Published var enRedemarrage = false
     @Published var enActualisation = false
     @Published var detailInjoignable = ""
-    @Published var derniereSauvegarde: Date?
     @Published var historiqueRecu: [Double] = []
     @Published var historiqueEnvoye: [Double] = []
 
-    /// Les messages s'effacent seuls, sauf pendant une action longue (sauvegarde, redémarrage).
+    /// Les messages s'effacent seuls, sauf pendant une action longue (déploiement, redémarrage).
     @Published var message = "" {
         didSet { programmerEffacement(message) }
     }
@@ -98,7 +85,7 @@ final class Plante: ObservableObject {
         guard !texte.isEmpty else { return }
         Task {
             try? await Task.sleep(for: Self.dureeMessage)
-            if message == texte, !enSauvegarde, !enDeploiement, !enRedemarrage, serviceEnCours == nil { message = "" }
+            if message == texte, !enDeploiement, !enRedemarrage, serviceEnCours == nil { message = "" }
         }
     }
 
@@ -126,10 +113,6 @@ final class Plante: ObservableObject {
         }
     }
 
-    var dossierSauvegardes: URL {
-        FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Backups/git")
-    }
-
     /// Vrai si un service est tombé, si le disque se remplit ou si le processeur chauffe.
     var alerte: Bool {
         guard joignable == true else { return false }
@@ -146,7 +129,6 @@ final class Plante: ObservableObject {
     }
 
     func actualiser() {
-        derniereSauvegarde = lireDerniereSauvegarde()
         enActualisation = true
         Task {
             let r = await SSH.lancer("bash -s", entree: Self.scriptSante)
@@ -186,18 +168,6 @@ final class Plante: ObservableObject {
                     octets = (rx, tx)
                 }
             case "horloge": horloge = nombres.first
-            case "git" where nombres.count == 2:
-                var depots = git ?? DepotsGit()
-                (depots.nombre, depots.taille) = (Int(nombres[0]), nombres[1])
-                git = depots
-            case "gitdernier":
-                let mots = valeur.split(separator: " ").map(String.init)
-                if mots.count == 2, let horodatage = Double(mots[0]) {
-                    var depots = git ?? DepotsGit()
-                    depots.dernierDepot = mots[1].replacingOccurrences(of: ".git", with: "")
-                    depots.derniereEcriture = Date(timeIntervalSince1970: horodatage)
-                    git = depots
-                }
             case "load": s.charge = nombres.first ?? 0
             case "coeurs": s.coeurs = max(nombres.first ?? 1, 1)
             case "uptime": s.uptime = Int(nombres.first ?? 0)
@@ -282,7 +252,7 @@ final class Plante: ObservableObject {
 
     /// Redémarre tout le serveur, après une confirmation explicite (le bouton « Annuler » est le choix par défaut).
     func redemarrerServeur() {
-        guard joignable == true, !enRedemarrage, !enSauvegarde, !enDeploiement, serviceEnCours == nil else { return }
+        guard joignable == true, !enRedemarrage, !enDeploiement, serviceEnCours == nil else { return }
         let alerte = NSAlert()
         alerte.alertStyle = .warning
         alerte.messageText = "Redémarrer plante ?"
@@ -330,32 +300,11 @@ final class Plante: ObservableObject {
         message = texte
     }
 
-    func sauvegarder() {
-        guard !enSauvegarde else { return }
-        guard let script = Bundle.main.path(forResource: "sauvegarde-plante", ofType: nil) else {
-            message = "Script de sauvegarde introuvable"
-            return
-        }
-        enSauvegarde = true
-        message = "Sauvegarde en cours…"
-        Task {
-            let r = await SSH.executer("/bin/bash", [script])
-            enSauvegarde = false
-            if r.code == 0, let chemin = r.sortie.split(separator: "\n").last {
-                message = "Sauvegarde OK : " + URL(fileURLWithPath: String(chemin)).lastPathComponent
-            } else {
-                let detail = r.sortie.split(separator: "\n").last.map(String.init) ?? "erreur inconnue"
-                message = "Échec : " + detail
-            }
-            derniereSauvegarde = lireDerniereSauvegarde()
-        }
-    }
-
     /// Plante tire `main` depuis GitHub (en SSH) puis applique la config (script `deploie-plante`).
     /// Le Mac ne pousse rien : le `git push` se fait avant, à la main.
     /// Confirmation obligatoire : `switch` est définitif et peut interrompre des services quelques secondes.
     func deployer() {
-        guard joignable == true, !enDeploiement, !enSauvegarde, !enRedemarrage, serviceEnCours == nil else { return }
+        guard joignable == true, !enDeploiement, !enRedemarrage, serviceEnCours == nil else { return }
         guard let script = Bundle.main.path(forResource: "deploie-plante", ofType: nil) else {
             message = "Script de déploiement introuvable"
             return
@@ -404,13 +353,5 @@ final class Plante: ObservableObject {
             message = "Démarrage auto impossible : \(error.localizedDescription)"
         }
         objectWillChange.send()
-    }
-
-    private func lireDerniereSauvegarde() -> Date? {
-        let fichiers = (try? FileManager.default.contentsOfDirectory(
-            at: dossierSauvegardes, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
-        return fichiers.compactMap {
-            try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
-        }.max()
     }
 }

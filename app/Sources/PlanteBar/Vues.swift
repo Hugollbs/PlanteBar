@@ -32,7 +32,6 @@ struct PanneauView: View {
                         Tuile(titre: r.titre, symbole: r.symbole) { plante.ouvrir(r.adresse) }
                     }
                 }
-                sauvegarde
                 deploiement
             }
             if !plante.message.isEmpty { bandeau }
@@ -78,13 +77,9 @@ struct PanneauView: View {
             Toggle("Lancer à l'ouverture de session", isOn: Binding(
                 get: { plante.demarrageAuto },
                 set: { plante.changerDemarrageAuto($0) }))
-            Button("Ouvrir le dossier des sauvegardes") {
-                NSWorkspace.shared.open(plante.dossierSauvegardes)
-            }
             Divider()
             Button("Redémarrer plante…") { plante.redemarrerServeur() }
-                .disabled(plante.joignable != true || plante.enRedemarrage
-                          || plante.enSauvegarde || plante.serviceEnCours != nil)
+                .disabled(plante.joignable != true || plante.enRedemarrage || plante.serviceEnCours != nil)
             Divider()
             Button("Quitter PlanteBar") { NSApplication.shared.terminate(nil) }
         } label: {
@@ -152,12 +147,6 @@ struct PanneauView: View {
                         }
                         .frame(width: 130, height: 34)
                     }
-                    if let g = plante.git, let date = g.derniereEcriture {
-                        Text("Dernier échange git : \(g.dernierDepot), \(Format.relatif(date))")
-                            .font(.system(size: 10))
-                            .foregroundStyle(Theme.texteDiscret)
-                            .lineLimit(1)
-                    }
                 }
             }
         }
@@ -209,31 +198,6 @@ struct PanneauView: View {
         return enPanne.count == 1 ? "1 service arrêté" : "\(enPanne.count) services arrêtés"
     }
 
-    // MARK: - Sauvegarde
-
-    private var sauvegarde: some View {
-        Carte {
-            HStack(spacing: 10) {
-                Image(systemName: "externaldrive.fill")
-                    .font(.system(size: 15))
-                    .foregroundStyle(Theme.accent)
-                    .frame(width: 22)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Sauvegarde").font(.system(size: 12, weight: .medium))
-                    Text(texteSauvegarde).font(.system(size: 10)).foregroundStyle(Theme.texteDiscret).lineLimit(1)
-                }
-                Spacer()
-                if plante.enSauvegarde {
-                    ProgressView().controlSize(.small)
-                } else {
-                    Button("Sauvegarder") { plante.sauvegarder() }
-                        .buttonStyle(StylePrincipal())
-                        .disabled(plante.joignable != true)
-                }
-            }
-        }
-    }
-
     // MARK: - Mise à jour du serveur
 
     private var deploiement: some View {
@@ -254,20 +218,10 @@ struct PanneauView: View {
                 } else {
                     Button("Déployer") { plante.deployer() }
                         .buttonStyle(StylePrincipal())
-                        .disabled(plante.joignable != true || plante.enSauvegarde || plante.serviceEnCours != nil)
+                        .disabled(plante.joignable != true || plante.serviceEnCours != nil)
                 }
             }
         }
-    }
-
-    private var texteSauvegarde: String {
-        var morceaux: [String] = []
-        if let date = plante.derniereSauvegarde {
-            morceaux.append(Format.relatif(date))
-        } else {
-            morceaux.append("Jamais sauvegardé")
-        }
-        return morceaux.joined(separator: " · ")
     }
 
     // MARK: - États particuliers
