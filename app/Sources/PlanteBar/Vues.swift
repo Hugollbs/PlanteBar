@@ -11,30 +11,28 @@ struct PanneauView: View {
         ("Project", "checklist", "https://plante.example.ts.net"),
         ("Portfolio", "person.crop.square", "https://plante.example.ts.net:8443"),
         ("CV", "doc.text", adresseCV.absoluteString),
+        ("Échecs", "crown", "https://plante.example.ts.net:8443/echecs/"),
     ]
 
     /// En dessous de ce débit, la courbe n'est pas étirée : le bruit de fond reste plat.
     private static let echelleMinimale = 50.0 * 1024
 
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 12) {
             entete
             if plante.enRedemarrage {
                 carteAttente
             } else if plante.joignable == false {
                 carteInjoignable
             } else {
-                if let sante = plante.sante { jauges(sante) }
+                if let sante = plante.sante { systeme(sante) }
                 reseau
                 services
-                HStack(spacing: 8) {
-                    ForEach(raccourcis, id: \.titre) { r in
-                        Tuile(titre: r.titre, symbole: r.symbole) { plante.ouvrir(r.adresse) }
-                    }
-                }
+                sites
                 deploiement
             }
             if !plante.message.isEmpty { bandeau }
+            pied
         }
         .padding(12)
         // Hauteur imposée par le contenu et ancrage en haut : sans ça, la fenêtre garde sa taille
@@ -43,6 +41,7 @@ struct PanneauView: View {
         .fixedSize(horizontal: false, vertical: true)
         .background(Theme.fond.ignoresSafeArea())
         .foregroundStyle(Theme.texte)
+        .environment(\.colorScheme, .dark)
         .background(GeometryReader { g in AjusteFenetre(taille: g.size) })
         .onAppear {
             plante.actualiser()
@@ -53,23 +52,15 @@ struct PanneauView: View {
 
     // MARK: - En-tête
 
+    /// Emblème centré, état dessous ; le menu « … » est posé dans le coin pour ne pas décaler l'emblème.
     private var entete: some View {
-        HStack(spacing: 10) {
-            ZStack {
-                Circle().fill(couleurEtat.opacity(0.16))
-                Image(systemName: "leaf.fill").font(.system(size: 15)).foregroundStyle(couleurEtat)
-            }
-            .frame(width: 34, height: 34)
-            VStack(alignment: .leading, spacing: 1) {
-                Text("plante").font(Theme.titre(17))
-                Text(sousTitre).font(.system(size: 11)).foregroundStyle(Theme.texteDiscret).lineLimit(1)
-            }
-            Spacer()
-            BoutonIcone(symbole: "arrow.clockwise", aide: "Actualiser", tourne: plante.enActualisation) {
-                plante.actualiser()
-            }
-            menuPlus
+        VStack(spacing: 7) {
+            Image(systemName: "leaf.fill").font(.system(size: 26)).foregroundStyle(.white)
+            Pastille(texte: sousTitre, couleur: couleurEtat)
         }
+        .frame(maxWidth: .infinity)
+        .padding(.top, 4)
+        .overlay(alignment: .topTrailing) { menuPlus }
     }
 
     private var menuPlus: some View {
@@ -80,8 +71,6 @@ struct PanneauView: View {
             Divider()
             Button("Redémarrer plante…") { plante.redemarrerServeur() }
                 .disabled(plante.joignable != true || plante.enRedemarrage || plante.serviceEnCours != nil)
-            Divider()
-            Button("Quitter PlanteBar") { NSApplication.shared.terminate(nil) }
         } label: {
             Image(systemName: "ellipsis")
                 .font(.system(size: 12, weight: .semibold))
@@ -94,9 +83,9 @@ struct PanneauView: View {
     }
 
     private var couleurEtat: Color {
-        if plante.enRedemarrage { return Theme.accent }
+        if plante.enRedemarrage { return Theme.attention }
         switch plante.joignable {
-        case .some(true): return plante.alerte ? Theme.accent : Theme.succes
+        case .some(true): return plante.alerte ? Theme.attention : Theme.succes
         case .some(false): return Theme.danger
         case .none: return .gray
         }
@@ -111,21 +100,23 @@ struct PanneauView: View {
             let enPanne = plante.servicesEnPanne.count
             if enPanne > 0 { return enPanne == 1 ? "1 service arrêté" : "\(enPanne) services arrêtés" }
             if plante.alerte { return "À surveiller" }
-            if let s = plante.sante { return "En ligne · depuis \(duree(s.uptime))" }
             return "En ligne"
         }
     }
 
     // MARK: - Santé et réseau
 
-    private func jauges(_ s: Sante) -> some View {
-        Carte {
-            HStack(spacing: 0) {
-                Jauge(titre: "Processeur", part: (s.temperature ?? 0) / 100,
-                      texte: s.temperature.map { "\(Int($0.rounded()))°" } ?? "–")
-                Jauge(titre: "Charge", part: s.partCharge, texte: pourcent(s.partCharge))
-                Jauge(titre: "Mémoire", part: s.partMemoire, texte: pourcent(s.partMemoire))
-                Jauge(titre: "Disque", part: s.partDisque, texte: pourcent(s.partDisque))
+    private func systeme(_ s: Sante) -> some View {
+        VStack(spacing: 6) {
+            TitreSection(titre: "Système") { detail("Allumé depuis \(duree(s.uptime))") }
+            Carte {
+                VStack(spacing: 4) {
+                    Barre(titre: "Processeur", part: (s.temperature ?? 0) / 100,
+                          texte: s.temperature.map { "\(Int($0.rounded())) °C" } ?? "–")
+                    Barre(titre: "Charge", part: s.partCharge, texte: pourcent(s.partCharge))
+                    Barre(titre: "Mémoire", part: s.partMemoire, texte: pourcent(s.partMemoire))
+                    Barre(titre: "Disque", part: s.partDisque, texte: pourcent(s.partDisque))
+                }
             }
         }
     }
@@ -133,69 +124,95 @@ struct PanneauView: View {
     @ViewBuilder private var reseau: some View {
         if let r = plante.reseau {
             let maxi = max((plante.historiqueRecu + plante.historiqueEnvoye).max() ?? 0, Self.echelleMinimale)
-            Carte {
-                VStack(alignment: .leading, spacing: 7) {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 3) {
+            VStack(spacing: 6) {
+                TitreSection(titre: "Réseau") { EmptyView() }
+                Carte {
+                    VStack(spacing: 8) {
+                        HStack {
                             ligneDebit("arrow.down", r.debitRecu, Theme.recu)
+                            Spacer()
                             ligneDebit("arrow.up", r.debitEnvoye, Theme.envoye)
                         }
-                        Spacer(minLength: 12)
                         ZStack {
                             Courbe(valeurs: plante.historiqueRecu, maximum: maxi, couleur: Theme.recu, remplie: true)
                             Courbe(valeurs: plante.historiqueEnvoye, maximum: maxi, couleur: Theme.envoye)
                         }
-                        .frame(width: 130, height: 34)
+                        .frame(height: 28)
                     }
                 }
             }
         }
+    }
+
+    private func detail(_ texte: String) -> some View {
+        Text(texte).font(.system(size: 10.5, weight: .medium)).foregroundStyle(Theme.texteDiscret)
     }
 
     private func ligneDebit(_ symbole: String, _ valeur: Double, _ couleur: Color) -> some View {
         HStack(spacing: 5) {
             Image(systemName: symbole).font(.system(size: 10, weight: .bold)).foregroundStyle(couleur)
-            Text(debit(valeur)).font(.system(size: 12, weight: .medium, design: .rounded)).monospacedDigit()
+            Text(debit(valeur)).font(.system(size: 12, weight: .semibold)).monospacedDigit()
         }
     }
 
     // MARK: - Services
 
+    /// Repliés, les services tiennent sur le titre (« 3/3 ») ; un service en panne reste toujours visible.
     private var services: some View {
         let enPanne = plante.servicesEnPanne
         let visibles = Plante.services.filter { servicesDeplies || enPanne.contains($0) }
-        return Carte {
-            VStack(alignment: .leading, spacing: 6) {
-                Button { servicesDeplies.toggle() } label: {
-                    HStack(spacing: 7) {
-                        Image(systemName: enPanne.isEmpty ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
-                            .foregroundStyle(enPanne.isEmpty ? Theme.succes : Theme.danger)
-                        Text(resumeServices(enPanne)).font(.system(size: 12, weight: .medium))
-                        Spacer()
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(Theme.texteDiscret.opacity(0.7))
-                            .rotationEffect(.degrees(servicesDeplies ? 90 : 0))
+        return VStack(spacing: 6) {
+            Button { servicesDeplies.toggle() } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(Theme.texteDiscret)
+                        .rotationEffect(.degrees(servicesDeplies ? 90 : 0))
+                    TitreSection(titre: "Services") {
+                        Text(compteServices)
+                            .font(.system(size: 11, weight: .bold))
+                            .monospacedDigit()
+                            .foregroundStyle(enPanne.isEmpty ? Theme.accent : Theme.danger)
                     }
-                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
-                ForEach(visibles, id: \.self) { nom in
-                    LigneService(nom: nom,
-                                 etat: plante.etat[nom],
-                                 enCours: plante.serviceEnCours == nom,
-                                 actif: plante.joignable == true && plante.serviceEnCours == nil) {
-                        plante.redemarrer(nom)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Services, \(compteServices) actifs")
+            if !visibles.isEmpty {
+                Carte {
+                    VStack(spacing: 4) {
+                        ForEach(visibles, id: \.self) { nom in
+                            LigneService(nom: nom,
+                                         etat: plante.etat[nom],
+                                         enCours: plante.serviceEnCours == nom,
+                                         actif: plante.joignable == true && plante.serviceEnCours == nil) {
+                                plante.redemarrer(nom)
+                            }
+                        }
                     }
                 }
             }
         }
     }
 
-    private func resumeServices(_ enPanne: [String]) -> String {
-        if plante.etat.isEmpty { return "Services…" }
-        if enPanne.isEmpty { return "\(plante.etat.values.filter { $0 == "active" }.count) services actifs" }
-        return enPanne.count == 1 ? "1 service arrêté" : "\(enPanne.count) services arrêtés"
+    private var compteServices: String {
+        if plante.etat.isEmpty { return "…" }
+        let actifs = Plante.services.filter { plante.etat[$0] == "active" }.count
+        return "\(actifs)/\(Plante.services.count)"
+    }
+
+    // MARK: - Sites
+
+    private var sites: some View {
+        VStack(spacing: 6) {
+            TitreSection(titre: "Sites") { EmptyView() }
+            HStack(spacing: 6) {
+                ForEach(raccourcis, id: \.titre) { r in
+                    Tuile(titre: r.titre, symbole: r.symbole) { plante.ouvrir(r.adresse) }
+                }
+            }
+        }
     }
 
     // MARK: - Mise à jour du serveur
@@ -203,13 +220,13 @@ struct PanneauView: View {
     private var deploiement: some View {
         Carte {
             HStack(spacing: 10) {
-                Image(systemName: "arrow.up.circle.fill")
-                    .font(.system(size: 15))
+                Image(systemName: "square.and.arrow.down")
+                    .font(.system(size: 15, weight: .medium))
                     .foregroundStyle(Theme.accent)
                     .frame(width: 22)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("Mise à jour").font(.system(size: 12, weight: .medium))
-                    Text("Plante tire main (GitHub) et l'applique")
+                    Text("Mise à jour").font(.system(size: 12, weight: .semibold))
+                    Text("Depuis GitHub (main)")
                         .font(.system(size: 10)).foregroundStyle(Theme.texteDiscret).lineLimit(1)
                 }
                 Spacer()
@@ -229,8 +246,8 @@ struct PanneauView: View {
     private var carteInjoignable: some View {
         Carte {
             VStack(spacing: 8) {
-                Image(systemName: "wifi.exclamationmark").font(.system(size: 22)).foregroundStyle(Theme.accent)
-                Text("plante ne répond pas").font(Theme.titre(14))
+                Image(systemName: "wifi.exclamationmark").font(.system(size: 22)).foregroundStyle(Theme.danger)
+                Text("plante ne répond pas").font(.system(size: 13, weight: .semibold))
                 Text("Vérifie que Tailscale est lancé sur ce Mac, ou que plante est allumé.")
                     .font(.system(size: 11))
                     .foregroundStyle(Theme.texteDiscret)
@@ -253,7 +270,7 @@ struct PanneauView: View {
         Carte {
             VStack(spacing: 8) {
                 ProgressView().controlSize(.small)
-                Text("plante redémarre…").font(Theme.titre(14))
+                Text("plante redémarre…").font(.system(size: 13, weight: .semibold))
                 Text("Il revient en général en 1 à 2 minutes.")
                     .font(.system(size: 11))
                     .foregroundStyle(Theme.texteDiscret)
@@ -271,7 +288,16 @@ struct PanneauView: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 7)
-        .background(Theme.surfaceSurvol, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .background(Theme.surfaceHaute, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+
+    private var pied: some View {
+        HStack(spacing: 8) {
+            BoutonPied(titre: plante.enActualisation ? "Lecture…" : "Actualiser", symbole: "arrow.clockwise") {
+                plante.actualiser()
+            }
+            BoutonPied(titre: "Quitter", symbole: "power") { NSApplication.shared.terminate(nil) }
+        }
     }
 
     // MARK: - Mise en forme

@@ -1,38 +1,30 @@
 import AppKit
 import SwiftUI
 
-/// Identité visuelle d'anthropic.com : ivoire et ardoise, accent argile, titres en serif.
+/// Identité visuelle inspirée du panneau de Vorssaint : noir, cartes gris foncé, accent bleu.
+/// Toujours sombre, comme son modèle : pas de variante claire. Aucun code n'en est repris (GPL-3.0).
 enum Theme {
-    /// Couleur qui change entre le mode clair et le mode sombre.
-    private static func adaptive(clair: UInt32, sombre: UInt32) -> Color {
-        Color(nsColor: NSColor(name: nil) { apparence in
-            let estSombre = apparence.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-            return NSColor(hex: estSombre ? sombre : clair)
-        })
-    }
+    static let fond = Color(hex: 0x181818)
+    static let surface = Color(hex: 0x282828)
+    static let surfaceHaute = Color(hex: 0x333333)   // bloc posé sur une carte, survol
+    static let filet = Color.white.opacity(0.11)
+    static let piste = Color.white.opacity(0.10)     // fond des barres
+    static let texte = Color(hex: 0xECECEC)
+    static let texteDiscret = Color(hex: 0xA0A0A0)
 
-    static let fond = adaptive(clair: 0xFAF9F5, sombre: 0x141413)         // ivory / slate
-    static let surface = adaptive(clair: 0xF0EEE6, sombre: 0x1F1E1D)      // ivory-medium
-    static let surfaceSurvol = adaptive(clair: 0xE8E6DC, sombre: 0x2A2927) // ivory-dark
-    static let filet = adaptive(clair: 0xE8E6DC, sombre: 0x2E2D2A)
-    static let texte = adaptive(clair: 0x141413, sombre: 0xFAF9F5)
-    static let texteDiscret = adaptive(clair: 0x5E5D59, sombre: 0xB0AEA5)
+    static let accent = Color(hex: 0x0A84FF)
+    static let accentFonce = Color(hex: 0x0066CC)
+    static let succes = Color(hex: 0x30D158)
+    static let attention = Color(hex: 0xFF9F0A)
+    static let danger = Color(hex: 0xFF453A)
+    static let recu = Color(hex: 0x0A84FF)
+    static let envoye = Color(hex: 0x40C8E0)
 
-    static let accent = Color(hex: 0xD97757)       // clay
-    static let accentFonce = Color(hex: 0xC6613F)  // clay-interactive
-    static let succes = Color(hex: 0x788C5D)       // olive
-    static let danger = Color(hex: 0xBF4D43)
-    static let recu = Color(hex: 0x6A9BCC)         // sky
-    static let envoye = Color(hex: 0xC46686)       // fig
+    static let rayonCarte: CGFloat = 10
 
-    /// Police des titres : le serif du système, proche de celui d'Anthropic.
-    static func titre(_ taille: CGFloat, _ graisse: Font.Weight = .medium) -> Font {
-        .system(size: taille, weight: graisse, design: .serif)
-    }
-
-    /// Olive sous 70 %, argile jusqu'à 90 %, rouge au-delà.
+    /// Bleu sous 70 %, orange jusqu'à 90 %, rouge au-delà.
     static func niveau(_ part: Double) -> Color {
-        part < 0.7 ? succes : (part < 0.9 ? accent : danger)
+        part < 0.7 ? accent : (part < 0.9 ? attention : danger)
     }
 }
 
@@ -48,6 +40,24 @@ extension NSColor {
     }
 }
 
+/// Titre de section : petites capitales grises, avec une information facultative à droite.
+struct TitreSection<Detail: View>: View {
+    let titre: String
+    @ViewBuilder var detail: Detail
+
+    var body: some View {
+        HStack {
+            Text(titre.uppercased(with: Format.locale))
+                .font(.system(size: 10.5, weight: .bold))
+                .kerning(0.6)
+                .foregroundStyle(Theme.texteDiscret)
+            Spacer()
+            detail
+        }
+        .frame(height: 16)
+    }
+}
+
 /// Fond commun des blocs du panneau.
 struct Carte<Contenu: View>: View {
     @ViewBuilder var contenu: Contenu
@@ -56,32 +66,56 @@ struct Carte<Contenu: View>: View {
         contenu
             .padding(10)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Theme.filet, lineWidth: 1))
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.rayonCarte, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: Theme.rayonCarte, style: .continuous).stroke(Theme.filet, lineWidth: 1))
     }
 }
 
-struct Jauge: View {
+/// Mesure sur une ligne : nom, barre horizontale, valeur.
+struct Barre: View {
     let titre: String
     let part: Double
     let texte: String
 
     var body: some View {
-        VStack(spacing: 5) {
-            ZStack {
-                Circle().stroke(Theme.filet, lineWidth: 4.5)
-                Circle()
-                    .trim(from: 0, to: min(max(part, 0.02), 1))
-                    .stroke(Theme.niveau(part), style: StrokeStyle(lineWidth: 4.5, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                Text(texte)
-                    .font(.system(size: 11, weight: .semibold, design: .serif))
-                    .monospacedDigit()
+        HStack(spacing: 10) {
+            Text(titre)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(Theme.texteDiscret)
+                .frame(width: 72, alignment: .leading)
+            GeometryReader { g in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Theme.piste)
+                    Capsule().fill(Theme.niveau(part))
+                        .frame(width: g.size.width * min(max(part, 0.02), 1))
+                }
             }
-            .frame(width: 44, height: 44)
-            Text(titre).font(.system(size: 10)).foregroundStyle(.secondary)
+            .frame(height: 5)
+            Text(texte)
+                .font(.system(size: 12, weight: .semibold))
+                .monospacedDigit()
+                .frame(width: 40, alignment: .trailing)
         }
-        .frame(maxWidth: .infinity)
+        .frame(height: 18)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(titre)
+        .accessibilityValue(texte)
+    }
+}
+
+/// État en un mot, dans une capsule teintée (« ● En ligne »).
+struct Pastille: View {
+    let texte: String
+    let couleur: Color
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Circle().fill(couleur).frame(width: 6, height: 6)
+            Text(texte).font(.system(size: 11, weight: .semibold)).foregroundStyle(couleur)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 3)
+        .background(couleur.opacity(0.16), in: Capsule())
     }
 }
 
@@ -114,7 +148,7 @@ struct Courbe: View {
                     p.move(to: CGPoint(x: 0, y: g.size.height - 1))
                     p.addLine(to: CGPoint(x: g.size.width, y: g.size.height - 1))
                 }
-                .stroke(Color.primary.opacity(0.12), lineWidth: 1)
+                .stroke(Theme.piste, lineWidth: 1)
             }
         }
     }
@@ -128,33 +162,7 @@ struct Courbe: View {
     }
 }
 
-/// Bouton rond discret, qui se révèle au survol.
-struct BoutonIcone: View {
-    let symbole: String
-    let aide: String
-    var tourne = false
-    let action: () -> Void
-    @State private var survol = false
-
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: symbole)
-                .font(.system(size: 12, weight: .semibold))
-                .rotationEffect(.degrees(tourne ? 360 : 0))
-                .animation(tourne ? .linear(duration: 0.9).repeatForever(autoreverses: false) : .default,
-                           value: tourne)
-                .frame(width: 26, height: 26)
-                .background(Circle().fill(survol ? Theme.surfaceSurvol : .clear))
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .foregroundStyle(Theme.texteDiscret)
-        .onHover { survol = $0 }
-        .help(aide)
-    }
-}
-
-/// Bouton principal : pastille argile, comme les boutons d'anthropic.com.
+/// Bouton principal : bleu plein.
 struct StylePrincipal: ButtonStyle {
     @Environment(\.isEnabled) private var actif
 
@@ -165,12 +173,14 @@ struct StylePrincipal: ButtonStyle {
             .fixedSize()
             .foregroundStyle(.white)
             .padding(.horizontal, 12)
-            .padding(.vertical, 6)
-            .background(Capsule().fill((configuration.isPressed ? Theme.accentFonce : Theme.accent).opacity(actif ? 1 : 0.35)))
-            .contentShape(Capsule())
+            .padding(.vertical, 5)
+            .background(RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .fill((configuration.isPressed ? Theme.accentFonce : Theme.accent).opacity(actif ? 1 : 0.35)))
+            .contentShape(Rectangle())
     }
 }
 
+/// Raccourci vers un site : icône bleue au-dessus du nom.
 struct Tuile: View {
     let titre: String
     let symbole: String
@@ -180,14 +190,44 @@ struct Tuile: View {
     var body: some View {
         Button(action: action) {
             VStack(spacing: 5) {
-                Image(systemName: symbole).font(.system(size: 15))
-                Text(titre).font(.system(size: 10, weight: .medium))
+                Image(systemName: symbole)
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(Theme.accent)
+                    .frame(height: 18)
+                Text(titre).font(.system(size: 10.5, weight: .semibold)).lineLimit(1)
             }
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 9)
-            .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(survol ? Theme.surfaceSurvol : Theme.surface))
-            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Theme.filet, lineWidth: 1))
+            .padding(.vertical, 8)
+            .background(RoundedRectangle(cornerRadius: Theme.rayonCarte, style: .continuous)
+                .fill(survol ? Theme.surfaceHaute : Theme.surface))
+            .overlay(RoundedRectangle(cornerRadius: Theme.rayonCarte, style: .continuous).stroke(Theme.filet, lineWidth: 1))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { survol = $0 }
+        .help("Ouvrir \(titre)")
+    }
+}
+
+/// Bouton large du bas du panneau (Actualiser, Quitter).
+struct BoutonPied: View {
+    let titre: String
+    let symbole: String
+    let action: () -> Void
+    @State private var survol = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 7) {
+                Image(systemName: symbole).font(.system(size: 11, weight: .semibold))
+                Text(titre).font(.system(size: 12, weight: .semibold))
+            }
+            .foregroundStyle(Theme.texteDiscret)
+            .frame(maxWidth: .infinity)
+            .frame(height: 28)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(survol ? Theme.surfaceHaute : Theme.surface))
+            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(Theme.filet, lineWidth: 1))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -211,7 +251,7 @@ struct LigneService: View {
             Circle()
                 .fill(etat == "active" ? Theme.succes : (etat == nil ? .gray : Theme.danger))
                 .frame(width: 6, height: 6)
-            Text(nom).font(.system(size: 12))
+            Text(nom).font(.system(size: 12, weight: .medium))
             if enPanne, let etat { Text(etat).font(.system(size: 10)).foregroundStyle(Theme.danger) }
             Spacer()
             if enCours {
@@ -226,7 +266,6 @@ struct LigneService: View {
                 .help("Redémarrer \(nom)")
             }
         }
-        .padding(.leading, 22)
         .frame(height: 20)
         .contentShape(Rectangle())
         .onHover { survol = $0 }
