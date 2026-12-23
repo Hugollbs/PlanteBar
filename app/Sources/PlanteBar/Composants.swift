@@ -13,10 +13,11 @@ enum Theme {
     static let texteDiscret = Color(hex: 0xA0A0A0)
 
     static let accent = Color(hex: 0x0A84FF)
-    static let accentFonce = Color(hex: 0x0066CC)
+    static let accentBouton = Color(hex: 0x006EDB)   // plus foncé : texte blanc lisible dessus (≥ 4,5:1)
+    static let accentFonce = Color(hex: 0x0058B0)
     static let succes = Color(hex: 0x30D158)
     static let attention = Color(hex: 0xFF9F0A)
-    static let danger = Color(hex: 0xFF453A)
+    static let danger = Color(hex: 0xFF6961)
     static let recu = Color(hex: 0x0A84FF)
     static let envoye = Color(hex: 0x40C8E0)
 
@@ -94,7 +95,8 @@ struct Barre: View {
             Text(texte)
                 .font(.system(size: 12, weight: .semibold))
                 .monospacedDigit()
-                .frame(width: 40, alignment: .trailing)
+                .lineLimit(1)
+                .frame(width: 46, alignment: .trailing)
         }
         .frame(height: 18)
         .accessibilityElement(children: .ignore)
@@ -175,7 +177,7 @@ struct StylePrincipal: ButtonStyle {
             .padding(.horizontal, 12)
             .padding(.vertical, 5)
             .background(RoundedRectangle(cornerRadius: 7, style: .continuous)
-                .fill((configuration.isPressed ? Theme.accentFonce : Theme.accent).opacity(actif ? 1 : 0.35)))
+                .fill((configuration.isPressed ? Theme.accentFonce : Theme.accentBouton).opacity(actif ? 1 : 0.35)))
             .contentShape(Rectangle())
     }
 }

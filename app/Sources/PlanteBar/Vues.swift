@@ -255,7 +255,7 @@ struct PanneauView: View {
                 if !plante.detailInjoignable.isEmpty {
                     Text(plante.detailInjoignable)
                         .font(.system(size: 9, design: .monospaced))
-                        .foregroundStyle(Theme.texteDiscret.opacity(0.7))
+                        .foregroundStyle(Theme.texteDiscret)
                         .multilineTextAlignment(.center)
                         .textSelection(.enabled)
                 }
@@ -291,12 +291,19 @@ struct PanneauView: View {
         .background(Theme.surfaceHaute, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 
+    private var occupe: Bool {
+        plante.enDeploiement || plante.enRedemarrage || plante.serviceEnCours != nil
+    }
+
     private var pied: some View {
         HStack(spacing: 8) {
             BoutonPied(titre: plante.enActualisation ? "Lecture…" : "Actualiser", symbole: "arrow.clockwise") {
                 plante.actualiser()
             }
+            // Quitter en plein déploiement ou redémarrage ferait perdre le suivi et le résultat.
             BoutonPied(titre: "Quitter", symbole: "power") { NSApplication.shared.terminate(nil) }
+                .disabled(occupe)
+                .opacity(occupe ? 0.4 : 1)
         }
     }
 
