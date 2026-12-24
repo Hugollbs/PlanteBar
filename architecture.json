@@ -1,16 +1,198 @@
 {
   "misAJour": "2026-12-24",
   "zones": [
-    { "id": "acces", "colonne": 1, "titre": "Accès", "explication": "Exemple fictif : d'où l'on arrive.", "blocs": [
-      { "id": "tailnet", "nom": "Réseau privé", "symbole": "lock.shield", "resume": "Tes appareils", "acces": "prive", "explication": "Réseau privé chiffré.", "details": [], "liens": ["web"] }
-    ] },
-    { "id": "services", "colonne": 2, "titre": "Services", "explication": "Exemple fictif : ce qui tourne sur le serveur.", "blocs": [
-      { "id": "web", "nom": "Serveur web", "symbole": "globe", "resume": "Sites", "acces": "prive", "explication": "Sert les pages.", "details": [ { "titre": "Port", "valeur": "8080" } ], "liens": ["app"] },
-      { "id": "app", "nom": "Application", "symbole": "leaf", "resume": "Données", "explication": "L'application derrière le site.", "details": [], "liens": [] }
-    ] }
+    {
+      "id": "acces",
+      "colonne": 1,
+      "titre": "Accès",
+      "explication": "Exemple fictif : par où l'on arrive sur le serveur.",
+      "blocs": [
+        {
+          "id": "internet",
+          "nom": "Internet",
+          "symbole": "globe",
+          "resume": "Ouvert à tous",
+          "explication": "Ouvert à tous.",
+          "details": [],
+          "liens": [
+            "vpn"
+          ],
+          "acces": "public"
+        },
+        {
+          "id": "reseau",
+          "nom": "Réseau privé",
+          "symbole": "lock.shield",
+          "resume": "Tes appareils",
+          "explication": "Tes appareils.",
+          "details": [],
+          "liens": [
+            "vpn",
+            "dns"
+          ],
+          "acces": "prive"
+        }
+      ]
+    },
+    {
+      "id": "entree",
+      "colonne": 2,
+      "titre": "Entrée",
+      "explication": "Exemple fictif : ce qui reçoit les connexions.",
+      "blocs": [
+        {
+          "id": "vpn",
+          "nom": "Tailscale",
+          "symbole": "point.3.connected.trianglepath.dotted",
+          "resume": "Tunnel chiffré",
+          "explication": "Tunnel chiffré.",
+          "details": [],
+          "liens": [
+            "web",
+            "app"
+          ]
+        },
+        {
+          "id": "web",
+          "nom": "nginx",
+          "symbole": "server.rack",
+          "resume": "Sert les sites",
+          "explication": "Sert les sites.",
+          "details": [
+            {
+              "titre": "Port",
+              "valeur": "8080"
+            }
+          ],
+          "liens": [
+            "site"
+          ],
+          "acces": "public"
+        },
+        {
+          "id": "dns",
+          "nom": "Filtrage DNS",
+          "symbole": "shield.lefthalf.filled",
+          "resume": "Bloque la publicité",
+          "explication": "Bloque la publicité.",
+          "details": [],
+          "liens": [],
+          "acces": "prive"
+        }
+      ]
+    },
+    {
+      "id": "services",
+      "colonne": 3,
+      "titre": "Services",
+      "explication": "Exemple fictif : les applications du serveur.",
+      "blocs": [
+        {
+          "id": "site",
+          "nom": "Portfolio",
+          "symbole": "person.crop.square",
+          "resume": "Site statique",
+          "explication": "Site statique.",
+          "details": [],
+          "liens": [],
+          "acces": "public"
+        },
+        {
+          "id": "app",
+          "nom": "Project",
+          "symbole": "checklist",
+          "resume": "Suivi des échéances",
+          "explication": "Suivi des échéances.",
+          "details": [
+            {
+              "titre": "Port",
+              "valeur": "9000"
+            }
+          ],
+          "liens": [
+            "base"
+          ],
+          "acces": "prive"
+        }
+      ]
+    },
+    {
+      "id": "donnees",
+      "colonne": 4,
+      "titre": "Données",
+      "explication": "Exemple fictif : ce qui est conservé.",
+      "blocs": [
+        {
+          "id": "base",
+          "nom": "Base SQLite",
+          "symbole": "cylinder",
+          "resume": "Données de Project",
+          "explication": "Données de Project.",
+          "details": [],
+          "liens": [
+            "restic"
+          ]
+        },
+        {
+          "id": "restic",
+          "nom": "Sauvegardes",
+          "symbole": "externaldrive",
+          "resume": "Copie quotidienne",
+          "explication": "Copie quotidienne.",
+          "details": [],
+          "liens": []
+        }
+      ]
+    }
   ],
   "connexions": [
-    { "de": "tailnet", "vers": "web", "type": "acces", "texte": "HTTPS" },
-    { "de": "web", "vers": "app", "type": "acces", "texte": "Relais local" }
+    {
+      "de": "internet",
+      "vers": "vpn",
+      "type": "acces",
+      "texte": "HTTPS public"
+    },
+    {
+      "de": "reseau",
+      "vers": "vpn",
+      "type": "acces",
+      "texte": "Réseau privé"
+    },
+    {
+      "de": "reseau",
+      "vers": "dns",
+      "type": "acces",
+      "texte": "Requêtes DNS"
+    },
+    {
+      "de": "vpn",
+      "vers": "web",
+      "type": "acces",
+      "texte": "Relais vers nginx"
+    },
+    {
+      "de": "vpn",
+      "vers": "app",
+      "type": "acces",
+      "texte": "Relais vers Project"
+    },
+    {
+      "de": "web",
+      "vers": "site",
+      "type": "acces",
+      "texte": "Sert les pages"
+    },
+    {
+      "de": "app",
+      "vers": "base",
+      "type": "donnees",
+      "texte": "Lit et écrit"
+    },
+    {
+      "de": "restic",
+      "vers": "base",
+      "type": "sauvegarde",
+      "texte": "Copie chaque nuit"
+    }
   ]
 }
