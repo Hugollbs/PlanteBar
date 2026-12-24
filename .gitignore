@@ -21,3 +21,8 @@ Pods/
 *.ipa
 *.dSYM.zip
 *.hmap
+
+# Notes locales
+CLAUDE.md
+JOURNAL.md
+.claude/

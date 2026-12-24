@@ -1,0 +1,16 @@
+{
+  "misAJour": "2026-12-24",
+  "zones": [
+    { "id": "acces", "colonne": 1, "titre": "Accès", "explication": "Exemple fictif : d'où l'on arrive.", "blocs": [
+      { "id": "tailnet", "nom": "Réseau privé", "symbole": "lock.shield", "resume": "Tes appareils", "acces": "prive", "explication": "Réseau privé chiffré.", "details": [], "liens": ["web"] }
+    ] },
+    { "id": "services", "colonne": 2, "titre": "Services", "explication": "Exemple fictif : ce qui tourne sur le serveur.", "blocs": [
+      { "id": "web", "nom": "Serveur web", "symbole": "globe", "resume": "Sites", "acces": "prive", "explication": "Sert les pages.", "details": [ { "titre": "Port", "valeur": "8080" } ], "liens": ["app"] },
+      { "id": "app", "nom": "Application", "symbole": "leaf", "resume": "Données", "explication": "L'application derrière le site.", "details": [], "liens": [] }
+    ] }
+  ],
+  "connexions": [
+    { "de": "tailnet", "vers": "web", "type": "acces", "texte": "HTTPS" },
+    { "de": "web", "vers": "app", "type": "acces", "texte": "Relais local" }
+  ]
+}
