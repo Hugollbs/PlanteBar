@@ -5,11 +5,15 @@ import Foundation
 struct Architecture: Decodable {
     let misAJour: String
     let zones: [Zone]
+    /// Absent des schémas antérieurs à l'onglet « Connexions » : plante peut encore avoir une telle version.
+    let connexions: [Connexion]?
 
     struct Zone: Decodable, Identifiable {
         let id: String
         let titre: String
         let explication: String
+        /// Place dans l'onglet « Connexions », de gauche à droite. Sans valeur : tout à droite.
+        let colonne: Int?
         let blocs: [Bloc]
     }
 
@@ -28,6 +32,18 @@ struct Architecture: Decodable {
     struct Detail: Decodable {
         let titre: String
         let valeur: String
+    }
+
+    /// Un lien orienté : `de` agit sur `vers` (transmet, range, sauvegarde ou fournit le code).
+    struct Connexion: Decodable {
+        let de: String
+        let vers: String
+        let type: TypeConnexion
+        let texte: String
+    }
+
+    enum TypeConnexion: String, Decodable, CaseIterable {
+        case acces, donnees, sauvegarde, code
     }
 
     enum Acces: String, Decodable {
@@ -59,10 +75,21 @@ struct Architecture: Decodable {
                 throw Erreur.lienInconnu(bloc: bloc.id, lien: lien)
             }
         }
+        for connexion in architecture.connexions ?? [] {
+            if let inconnu = [connexion.de, connexion.vers].first(where: { !idsBlocs.contains($0) }) {
+                throw Erreur.lienInconnu(bloc: "\(connexion.de) → \(connexion.vers)", lien: inconnu)
+            }
+        }
         return architecture
     }
 
     var blocs: [Bloc] { zones.flatMap(\.blocs) }
+
+    var zonesEnColonnes: [Zone] {
+        zones.enumerated()
+            .sorted { ($0.element.colonne ?? .max, $0.offset) < ($1.element.colonne ?? .max, $1.offset) }
+            .map(\.element)
+    }
 
     /// Blocs reliés à `id`, dans les deux sens : un lien écrit d'un seul côté suffit.
     func voisins(de id: String) -> [Bloc] {
@@ -76,7 +103,15 @@ struct Architecture: Decodable {
 final class ChargeurArchitecture: ObservableObject {
     @Published private(set) var architecture: Architecture?
     @Published private(set) var origine = ""
+    private var copieLocale: Architecture?
     @Published private(set) var enChargement = false
+
+    /// Schéma pour l'onglet « Connexions » : la copie de l'app si la version de plante n'en contient pas encore.
+    var avecConnexions: Architecture? {
+        [architecture, copieLocale].compactMap { $0 }.first { !($0.connexions ?? []).isEmpty }
+    }
+
+    var connexionsPasDeployees: Bool { (architecture?.connexions ?? []).isEmpty && avecConnexions != nil }
 
     private static let commande = "cat ~/serveur/plante-bar/architecture.json"
 
@@ -107,7 +142,8 @@ final class ChargeurArchitecture: ObservableObject {
             return
         }
         do {
-            architecture = try Architecture.lire(Data(contentsOf: url))
+            copieLocale = try Architecture.lire(Data(contentsOf: url))
+            architecture = copieLocale
         } catch {
             Journal.ecrire("architecture illisible dans l'app — \(error)")
             origine = "Schéma illisible : \(error.localizedDescription)"

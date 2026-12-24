@@ -5,7 +5,7 @@ import SwiftUI
 /// n'a pas de fenêtre au lancement, et on ne veut l'ouvrir que sur demande.
 @MainActor
 enum FenetreArchitecture {
-    private static let taille = NSSize(width: 1200, height: 620)
+    private static let taille = NSSize(width: 1340, height: 700)
     private static let tailleMinimale = NSSize(width: 860, height: 520)
     private static var fenetre: NSWindow?
     private static let chargeur = ChargeurArchitecture()
@@ -37,10 +37,28 @@ enum FenetreArchitecture {
 
 struct VueArchitecture: View {
     @ObservedObject var chargeur: ChargeurArchitecture
+    @State var onglet = Onglet.ensemble
+
+    enum Onglet: String, CaseIterable {
+        case ensemble = "Vue d'ensemble"
+        case connexions = "Connexions"
+    }
 
     var body: some View {
         VStack(spacing: 0) {
-            if let architecture = chargeur.architecture {
+            Picker("Affichage", selection: $onglet) {
+                ForEach(Onglet.allCases, id: \.self) { Text($0.rawValue) }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity)
+            .overlay(alignment: .bottom) { Theme.filet.frame(height: 1) }
+
+            if onglet == .connexions, let architecture = chargeur.avecConnexions {
+                SchemaConnexions(architecture: architecture)
+            } else if onglet == .ensemble, let architecture = chargeur.architecture {
                 SchemaArchitecture(architecture: architecture)
             } else {
                 Text(chargeur.origine.isEmpty ? "Chargement…" : chargeur.origine)
@@ -56,8 +74,12 @@ struct VueArchitecture: View {
 
     private var pied: some View {
         HStack(spacing: 12) {
-            LegendeAcces(acces: .public)
-            LegendeAcces(acces: .prive)
+            if onglet == .ensemble {
+                LegendeAcces(acces: .public)
+                LegendeAcces(acces: .prive)
+            } else if chargeur.connexionsPasDeployees {
+                Text("Connexions lues dans la copie de l'app : pas encore déployées sur plante")
+            }
             Spacer()
             if let date = chargeur.architecture?.misAJour { Text("Schéma du \(date)") }
             Text(chargeur.enChargement ? "Lecture sur plante…" : chargeur.origine)
@@ -75,15 +97,46 @@ struct VueArchitecture: View {
     }
 }
 
+/// Élément expliqué dans le volet de droite, partagé par les deux onglets.
+struct Choix {
+    /// Zone ou bloc expliqué. Il reste affiché quand la souris sort, pour pouvoir lire et cliquer.
+    var actif: String?
+    /// Un clic fige l'explication : le survol des autres blocs ne la change plus.
+    private(set) var epingle: String?
+
+    init(actif: String? = nil) { self.actif = actif }
+
+    mutating func survoler(_ id: String, dans architecture: Architecture) {
+        // Après une relecture du schéma, le bloc figé peut ne plus exister.
+        if !architecture.blocs.contains(where: { $0.id == epingle }) { actif = id }
+    }
+
+    mutating func basculerEpingle(_ id: String) {
+        epingle = epingle == id ? nil : id
+        actif = id
+    }
+}
+
+struct TexteExplication: View {
+    let titre: String
+    let corps: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(titre).font(.system(size: 17, weight: .bold))
+            Text(corps).font(.system(size: 13)).lineSpacing(3)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
 /// Le schéma (zones empilées) à gauche, l'explication de l'élément survolé à droite.
 struct SchemaArchitecture: View {
     let architecture: Architecture
-    /// Zone ou bloc expliqué. Il reste affiché quand la souris sort, pour pouvoir lire et cliquer.
-    @State var actif: String?
-    /// Un clic fige l'explication : le survol des autres blocs ne la change plus.
-    @State private var epingle: String?
+    @State var choix = Choix()
 
-    private static let largeurExplication: CGFloat = 300
+    static let largeurExplication: CGFloat = 300
 
     var body: some View {
         HStack(spacing: 0) {
@@ -106,21 +159,21 @@ struct SchemaArchitecture: View {
             HStack(alignment: .top, spacing: 12) {
                 Text(zone.titre)
                     .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(actif == zone.id ? Theme.texte : Theme.texteDiscret)
+                    .foregroundStyle(choix.actif == zone.id ? Theme.texte : Theme.texteDiscret)
                     .padding(.top, 8)
                     .frame(width: 84, alignment: .leading)
                     .frame(maxHeight: .infinity, alignment: .top)
                     .contentShape(Rectangle())
                     // Seule la colonne du titre explique la zone : si toute la carte réagissait, son survol
                     // et celui d'un bloc arriveraient ensemble, dans un ordre non garanti.
-                    .onHover { if $0 { survoler(zone.id) } }
+                    .onHover { if $0 { choix.survoler(zone.id, dans: architecture) } }
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 172), spacing: 8)], spacing: 8) {
                     ForEach(zone.blocs) { bloc in
                         TuileBloc(bloc: bloc,
-                                  choisi: actif == bloc.id,
+                                  choisi: choix.actif == bloc.id,
                                   attenue: estAttenue(bloc.id),
-                                  epingle: epingle == bloc.id) { basculerEpingle(bloc.id) }
-                            .onHover { if $0 { survoler(bloc.id) } }
+                                  epingle: choix.epingle == bloc.id) { choix.basculerEpingle(bloc.id) }
+                            .onHover { if $0 { choix.survoler(bloc.id, dans: architecture) } }
                     }
                 }
             }
@@ -134,44 +187,25 @@ struct SchemaArchitecture: View {
         return id != bloc.id && !architecture.voisins(de: bloc.id).contains { $0.id == id }
     }
 
-    private func survoler(_ id: String) {
-        // Après une relecture du schéma, le bloc figé peut ne plus exister.
-        if !architecture.blocs.contains(where: { $0.id == epingle }) { actif = id }
-    }
-
-    private func basculerEpingle(_ id: String) {
-        epingle = epingle == id ? nil : id
-        actif = id
-    }
-
-    private var blocActif: Architecture.Bloc? { architecture.blocs.first { $0.id == actif } }
+    private var blocActif: Architecture.Bloc? { architecture.blocs.first { $0.id == choix.actif } }
 
     // MARK: - Explication
 
     @ViewBuilder private var explication: some View {
         if let bloc = blocActif {
             explicationBloc(bloc)
-        } else if let zone = architecture.zones.first(where: { $0.id == actif }) {
-            texte(titre: zone.titre, corps: zone.explication)
+        } else if let zone = architecture.zones.first(where: { $0.id == choix.actif }) {
+            TexteExplication(titre: zone.titre, corps: zone.explication)
         } else {
-            texte(titre: "Architecture de plante",
+            TexteExplication(titre: "Architecture de plante",
                   corps: "Survole le nom d'une zone ou un bloc pour savoir à quoi il sert. Les blocs qui lui sont "
                     + "liés restent allumés. Clique sur un bloc pour figer son explication.")
         }
     }
 
-    private func texte(titre: String, corps: String) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(titre).font(.system(size: 17, weight: .bold))
-            Text(corps).font(.system(size: 13)).lineSpacing(3)
-        }
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
     private func explicationBloc(_ bloc: Architecture.Bloc) -> some View {
         VStack(alignment: .leading, spacing: 16) {
-            texte(titre: bloc.nom, corps: bloc.explication)
+            TexteExplication(titre: bloc.nom, corps: bloc.explication)
             if let acces = bloc.acces { LegendeAcces(acces: acces).font(.system(size: 12)) }
             ForEach(bloc.details, id: \.titre) { detail in
                 VStack(alignment: .leading, spacing: 2) {
