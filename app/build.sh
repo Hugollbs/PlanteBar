@@ -3,12 +3,16 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
+# Un schéma faux ou en retard ne doit pas partir dans l'app.
+../../verifie-architecture
+
 swift build -c release
 APP="build/PlanteBar.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$(swift build -c release --show-bin-path)/PlanteBar" "$APP/Contents/MacOS/PlanteBar"
 cp ../../deploie-plante "$APP/Contents/Resources/deploie-plante"
+cp ../architecture.json "$APP/Contents/Resources/architecture.json"
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

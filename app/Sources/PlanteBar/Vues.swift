@@ -296,14 +296,17 @@ struct PanneauView: View {
     }
 
     private var pied: some View {
-        HStack(spacing: 8) {
-            BoutonPied(titre: plante.enActualisation ? "Lecture…" : "Actualiser", symbole: "arrow.clockwise") {
-                plante.actualiser()
+        VStack(spacing: 8) {
+            BoutonPied(titre: "Architecture", symbole: "square.stack.3d.up") { FenetreArchitecture.ouvrir() }
+            HStack(spacing: 8) {
+                BoutonPied(titre: plante.enActualisation ? "Lecture…" : "Actualiser", symbole: "arrow.clockwise") {
+                    plante.actualiser()
+                }
+                // Quitter en plein déploiement ou redémarrage ferait perdre le suivi et le résultat.
+                BoutonPied(titre: "Quitter", symbole: "power") { NSApplication.shared.terminate(nil) }
+                    .disabled(occupe)
+                    .opacity(occupe ? 0.4 : 1)
             }
-            // Quitter en plein déploiement ou redémarrage ferait perdre le suivi et le résultat.
-            BoutonPied(titre: "Quitter", symbole: "power") { NSApplication.shared.terminate(nil) }
-                .disabled(occupe)
-                .opacity(occupe ? 0.4 : 1)
         }
     }
 

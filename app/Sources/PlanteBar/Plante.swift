@@ -29,7 +29,7 @@ struct Reseau {
 
 @MainActor
 final class Plante: ObservableObject {
-    static let services = ["project", "nginx", "tailscaled"]
+    static let services = ["project", "nginx", "tailscaled", "fenix"]
     static let seuilDisque = 0.9
     static let seuilTemperature = 80.0
 
